@@ -1,16 +1,25 @@
 public abstract class User {
-    protected String id;
-    protected String password;
-    protected String name;
+    private final String id;
+    private final String name;
+    private final String credentialHash;
 
-    public User(String id, String password, String name) {
+    protected User(String id, String name, String credentialHash) {
         this.id = id;
-        this.password = password;
         this.name = name;
+        this.credentialHash = credentialHash;
     }
-    public String getId() { return id; }
-    public String getPassword() { return password; }
-    public String getName() { return name; }
-    public abstract String getRole(); 
 
+    public String getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    String getCredentialHash() {
+        return credentialHash;
+    }
+
+    public abstract String getRole();
 }

@@ -1,8 +1,9 @@
 public class Admin extends User {
-    public Admin(String id, String password, String name) {
-        super(id, password, name);
+    public Admin(String id, String name, String credentialHash) {
+        super(id, name, credentialHash);
     }
-     @Override
+
+    @Override
     public String getRole() {
         return "ADMIN";
     }

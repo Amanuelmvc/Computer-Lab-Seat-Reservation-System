@@ -1,6 +1,6 @@
 public class Seat {
     private final int number;
-    private String studentName;
+    private String studentId;
 
     public Seat(int number) {
         this.number = number;
@@ -10,27 +10,35 @@ public class Seat {
         return number;
     }
 
-    public String getStudentName() {
-        return studentName;
+    String getStudentId() {
+        return studentId;
     }
 
     public boolean isReserved() {
-        return studentName != null;
+        return studentId != null;
     }
 
-    public boolean reserve(String studentName) {
-        if (isReserved() || studentName == null || studentName.trim().isEmpty()) {
+    boolean reserve(String studentId) {
+        if (isReserved() || studentId == null || studentId.trim().isEmpty()) {
             return false;
         }
-        this.studentName = studentName.trim();
+        this.studentId = studentId.trim();
         return true;
     }
 
-    public boolean cancelReservation() {
+    boolean cancelReservation(String studentId) {
+        if (!isReserved() || !this.studentId.equals(studentId)) {
+            return false;
+        }
+        this.studentId = null;
+        return true;
+    }
+
+    boolean cancelReservation() {
         if (!isReserved()) {
             return false;
         }
-        studentName = null;
+        studentId = null;
         return true;
     }
 }

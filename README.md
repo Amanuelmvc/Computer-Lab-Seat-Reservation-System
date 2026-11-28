@@ -2,9 +2,7 @@
 
 ## Project Description
 
-This is a simple Java console program for students who need to reserve a seat in a computer lab. It helps show which seats are available and prevents a seat from being reserved twice while the program is running.
-
-Reservations are stored in memory, so they are cleared when the program closes. Saving data, student accounts, and administrator tools are planned for later work.
+This Java console program helps students reserve seats in a computer lab. Students can create accounts, sign in, and manage their reservations. An administrator can manage student accounts, review seat use, and prepare a simple usage report.
 
 ## Project Information
 
@@ -21,22 +19,26 @@ Reservations are stored in memory, so they are cleared when the program closes. 
 4. Ammar Munir Mohammed
 5. Amanuel Tilahun Lemecha
 
-## Current Features
+## Features
 
-- View the status of ten seats
-- Reserve an available seat using a student name
-- Cancel a reservation
-- Reject an attempt to reserve an occupied seat
+- Create the first administrator account when the program starts for the first time
+- Register and sign in as a student
+- View ten seats, reserve a free seat, change a reservation, or cancel one
+- Let administrators register students, list accounts, and cancel any reservation
+- View a report of available seats and student reservations
+- Save accounts and reservations in a local data file so they are still there after closing
 
 ## Run the Program
 
-Install a JDK, open a terminal in this folder, and run:
+Install JDK 17 or newer. Open a terminal in this folder and run:
 
 ```text
-javac -d out Admin.java App.java ReservationService.java Seat.java Student.java User.java
+javac -d out Admin.java AccountService.java App.java DataStore.java PasswordHasher.java ReservationService.java Seat.java Student.java User.java
 java -cp out App
 ```
 
+The program creates `data/computer-lab-data.txt` the first time it saves information. Passwords are stored as salted hashes, not as plain text. Passwords are visible while typed in the terminal.
+
 ## Project Status
 
-This is an early console prototype. It does not save reservations after the program exits. Student login, administrator features, a user interface, and permanent data storage are not implemented yet.
+This is a console-based project with local file storage. It supports one lab with ten seats; a graphical interface and support for multiple labs are not included.
