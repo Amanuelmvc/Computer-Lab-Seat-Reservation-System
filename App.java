@@ -3,17 +3,21 @@ import java.nio.file.Path;
 import java.util.Scanner;
 
 public class App {
-    private static final int SEAT_COUNT = 10;
-
     private final Scanner scanner;
     private final AccountService accounts = new AccountService();
-    private final ReservationService reservations = new ReservationService(SEAT_COUNT);
+    private final ReservationService reservations = new ReservationService();
     private final DataStore dataStore;
 
     private App(Scanner scanner, Path dataFile) throws IOException {
         this.scanner = scanner;
         dataStore = new DataStore(dataFile);
         dataStore.load(accounts, reservations);
+        if (reservations.getLabs().isEmpty()) {
+            reservations.addLab("Main Lab", 10);
+            if (accounts.hasAdmin()) {
+                saveData();
+            }
+        }
     }
 
     public static void main(String[] args) {
@@ -108,30 +112,34 @@ public class App {
         boolean loggedIn = true;
         while (loggedIn) {
             System.out.println("\nStudent menu");
-            System.out.println("1. View seats");
-            System.out.println("2. Reserve a seat");
-            System.out.println("3. Change a reservation");
-            System.out.println("4. Cancel a reservation");
-            System.out.println("5. Log out");
+            System.out.println("1. View labs");
+            System.out.println("2. View seats in a lab");
+            System.out.println("3. Reserve a seat");
+            System.out.println("4. Change a reservation");
+            System.out.println("5. Cancel a reservation");
+            System.out.println("6. Log out");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
-                    showSeats();
+                    showLabs();
                     break;
                 case "2":
-                    reserveSeat(student);
+                    showSeats();
                     break;
                 case "3":
-                    changeReservation(student);
+                    reserveSeat(student);
                     break;
                 case "4":
-                    cancelOwnReservation(student);
+                    changeReservation(student);
                     break;
                 case "5":
+                    cancelOwnReservation(student);
+                    break;
+                case "6":
                     loggedIn = false;
                     break;
                 default:
-                    System.out.println("Please choose 1, 2, 3, 4, or 5.");
+                    System.out.println("Please choose a number from 1 to 6.");
             }
         }
     }
@@ -140,40 +148,62 @@ public class App {
         boolean loggedIn = true;
         while (loggedIn) {
             System.out.println("\nAdministrator menu");
-            System.out.println("1. View seats");
-            System.out.println("2. Register a student");
-            System.out.println("3. List accounts");
-            System.out.println("4. Cancel any seat reservation");
-            System.out.println("5. View usage report");
-            System.out.println("6. Log out");
+            System.out.println("1. View labs");
+            System.out.println("2. View seats in a lab");
+            System.out.println("3. Add a lab");
+            System.out.println("4. Register a student");
+            System.out.println("5. List accounts");
+            System.out.println("6. Cancel any seat reservation");
+            System.out.println("7. View usage report");
+            System.out.println("8. Log out");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
-                    showSeats();
+                    showLabs();
                     break;
                 case "2":
-                    registerStudent();
+                    showSeats();
                     break;
                 case "3":
-                    listAccounts();
+                    addLab();
                     break;
                 case "4":
-                    cancelAnyReservation();
+                    registerStudent();
                     break;
                 case "5":
-                    showUsageReport();
+                    listAccounts();
                     break;
                 case "6":
+                    cancelAnyReservation();
+                    break;
+                case "7":
+                    showUsageReport();
+                    break;
+                case "8":
                     loggedIn = false;
                     break;
                 default:
-                    System.out.println("Please choose 1, 2, 3, 4, 5, or 6.");
+                    System.out.println("Please choose a number from 1 to 8.");
             }
         }
     }
 
+    private void showLabs() {
+        System.out.println("Labs:");
+        for (Lab lab : reservations.getLabs()) {
+            int reserved = reservations.getReservedSeatCount(lab.getId());
+            System.out.println(lab.getId() + " - " + lab.getName() + ": "
+                    + lab.getSeatCount() + " seats, " + reserved + " reserved, "
+                    + (lab.getSeatCount() - reserved) + " available");
+        }
+    }
+
     private void showSeats() {
-        for (Seat seat : reservations.getSeats()) {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        for (Seat seat : lab.getSeats()) {
             if (!seat.isReserved()) {
                 System.out.println("Seat " + seat.getNumber() + ": Available");
             } else {
@@ -184,20 +214,46 @@ public class App {
         }
     }
 
+    private void addLab() throws IOException {
+        String name = readLine("Lab name: ");
+        int seatCount = readInteger("Number of seats (1-"
+                + ReservationService.MAX_SEATS_PER_LAB + "): ");
+        try {
+            Lab lab = reservations.addLab(name, seatCount);
+            saveData();
+            System.out.println("Lab " + lab.getId() + " added.");
+        } catch (IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
+        }
+    }
+
     private void reserveSeat(Student student) throws IOException {
-        int seatNumber = readSeatNumber();
-        if (reservations.reserveSeat(seatNumber, student.getId())) {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        int seatNumber = readSeatNumber(lab, "Seat number");
+        if (reservations.reserveSeat(lab.getId(), seatNumber, student.getId())) {
             saveData();
             System.out.println("Seat reserved.");
         } else {
-            System.out.println("That seat is unavailable.");
+            System.out.println("That seat is unavailable, or you already have a reservation.");
         }
     }
 
     private void changeReservation(Student student) throws IOException {
-        int currentSeat = readSeatNumber("Current seat number (1-10): ");
-        int newSeat = readSeatNumber("New seat number (1-10): ");
-        if (reservations.changeReservation(currentSeat, newSeat, student.getId())) {
+        Lab currentLab = chooseLab();
+        if (currentLab == null) {
+            return;
+        }
+        int currentSeat = readSeatNumber(currentLab, "Current seat number");
+        Lab newLab = chooseLab();
+        if (newLab == null) {
+            return;
+        }
+        int newSeat = readSeatNumber(newLab, "New seat number");
+        if (reservations.changeReservation(currentLab.getId(), currentSeat, newLab.getId(),
+                newSeat, student.getId())) {
             saveData();
             System.out.println("Reservation changed.");
         } else {
@@ -206,8 +262,12 @@ public class App {
     }
 
     private void cancelOwnReservation(Student student) throws IOException {
-        int seatNumber = readSeatNumber();
-        if (reservations.cancelReservation(seatNumber, student.getId())) {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        int seatNumber = readSeatNumber(lab, "Seat number");
+        if (reservations.cancelReservation(lab.getId(), seatNumber, student.getId())) {
             saveData();
             System.out.println("Reservation cancelled.");
         } else {
@@ -216,8 +276,12 @@ public class App {
     }
 
     private void cancelAnyReservation() throws IOException {
-        int seatNumber = readSeatNumber();
-        if (reservations.cancelAnyReservation(seatNumber)) {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        int seatNumber = readSeatNumber(lab, "Seat number");
+        if (reservations.cancelAnyReservation(lab.getId(), seatNumber)) {
             saveData();
             System.out.println("Reservation cancelled.");
         } else {
@@ -232,11 +296,19 @@ public class App {
     }
 
     private void showUsageReport() {
-        int reserved = reservations.getReservedSeatCount();
-        System.out.println("Total seats: " + reservations.getSeats().size());
-        System.out.println("Reserved seats: " + reserved);
-        System.out.println("Available seats: "
-                + (reservations.getSeats().size() - reserved));
+        int totalSeats = 0;
+        int reservedSeats = 0;
+        for (Lab lab : reservations.getLabs()) {
+            int reserved = reservations.getReservedSeatCount(lab.getId());
+            totalSeats += lab.getSeatCount();
+            reservedSeats += reserved;
+            System.out.println(lab.getName() + " (" + lab.getId() + "): "
+                    + reserved + " reserved, " + (lab.getSeatCount() - reserved)
+                    + " available of " + lab.getSeatCount());
+        }
+        System.out.println("Total seats: " + totalSeats);
+        System.out.println("Reserved seats: " + reservedSeats);
+        System.out.println("Available seats: " + (totalSeats - reservedSeats));
         System.out.println("Student reservations:");
         for (User user : accounts.getUsers()) {
             if (user instanceof Student) {
@@ -246,13 +318,26 @@ public class App {
         }
     }
 
-    private int readSeatNumber() {
-        return readSeatNumber("Seat number (1-10): ");
+    private Lab chooseLab() {
+        showLabs();
+        return readLab("Lab ID: ");
     }
 
-    private int readSeatNumber(String prompt) {
+    private Lab readLab(String prompt) {
+        Lab lab = reservations.findLab(readLine(prompt));
+        if (lab == null) {
+            System.out.println("That lab was not found.");
+        }
+        return lab;
+    }
+
+    private int readSeatNumber(Lab lab, String prompt) {
+        return readInteger(prompt + " (1-" + lab.getSeatCount() + "): ");
+    }
+
+    private int readInteger(String prompt) {
         try {
-            return Integer.parseInt(readLine(prompt).trim());
+            return Integer.parseInt(readLine(prompt));
         } catch (NumberFormatException exception) {
             System.out.println("Please enter a whole number.");
             return -1;

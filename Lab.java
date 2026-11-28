@@ -1,0 +1,40 @@
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+public class Lab {
+    private final String id;
+    private final String name;
+    private final List<Seat> seats = new ArrayList<>();
+
+    Lab(String id, String name, int seatCount) {
+        this.id = id;
+        this.name = name;
+        for (int number = 1; number <= seatCount; number++) {
+            seats.add(new Seat(number));
+        }
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public int getSeatCount() {
+        return seats.size();
+    }
+
+    public List<Seat> getSeats() {
+        return Collections.unmodifiableList(seats);
+    }
+
+    Seat findSeat(int seatNumber) {
+        if (seatNumber < 1 || seatNumber > seats.size()) {
+            return null;
+        }
+        return seats.get(seatNumber - 1);
+    }
+}
