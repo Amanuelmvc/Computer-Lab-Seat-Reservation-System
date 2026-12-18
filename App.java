@@ -1,5 +1,6 @@
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Scanner;
 
 public class App {
@@ -94,15 +95,20 @@ public class App {
     private void logIn() throws IOException {
         String id = readLine("ID: ");
         char[] password = readLine("Password: ").toCharArray();
-        User user = accounts.authenticate(id, password);
-        if (user == null) {
-            System.out.println("ID or password is not correct.");
+        LoginResult result = accounts.login(id, password);
+        if (!result.isSuccess()) {
+            if (result.getStatus() == LoginResult.Status.INACTIVE_ACCOUNT) {
+                System.out.println("This account is deactivated. Ask an administrator to reactivate it.");
+            } else {
+                System.out.println("ID or password is not correct.");
+            }
             return;
         }
 
+        User user = result.getUser();
         System.out.println("Welcome, " + user.getName() + ".");
-        if (user instanceof Admin) {
-            adminMenu();
+        if (user instanceof Admin admin) {
+            adminMenu(admin);
         } else {
             studentMenu((Student) user);
         }
@@ -117,7 +123,9 @@ public class App {
             System.out.println("3. Reserve a seat");
             System.out.println("4. Change a reservation");
             System.out.println("5. Cancel a reservation");
-            System.out.println("6. Log out");
+            System.out.println("6. My reservations");
+            System.out.println("7. Change password");
+            System.out.println("8. Log out");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
@@ -136,15 +144,21 @@ public class App {
                     cancelOwnReservation(student);
                     break;
                 case "6":
+                    showMyReservations(student);
+                    break;
+                case "7":
+                    changePassword(student);
+                    break;
+                case "8":
                     loggedIn = false;
                     break;
                 default:
-                    System.out.println("Please choose a number from 1 to 6.");
+                    System.out.println("Please choose a number from 1 to 8.");
             }
         }
     }
 
-    private void adminMenu() throws IOException {
+    private void adminMenu(Admin admin) throws IOException {
         boolean loggedIn = true;
         while (loggedIn) {
             System.out.println("\nAdministrator menu");
@@ -153,9 +167,11 @@ public class App {
             System.out.println("3. Add a lab");
             System.out.println("4. Register a student");
             System.out.println("5. List accounts");
-            System.out.println("6. Cancel any seat reservation");
-            System.out.println("7. View usage report");
-            System.out.println("8. Log out");
+            System.out.println("6. Manage student accounts");
+            System.out.println("7. Cancel any seat reservation");
+            System.out.println("8. View usage report");
+            System.out.println("9. Change password");
+            System.out.println("10. Log out");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
@@ -174,16 +190,22 @@ public class App {
                     listAccounts();
                     break;
                 case "6":
-                    cancelAnyReservation();
+                    manageStudents();
                     break;
                 case "7":
-                    showUsageReport();
+                    cancelAnyReservation();
                     break;
                 case "8":
+                    showUsageReport();
+                    break;
+                case "9":
+                    changePassword(admin);
+                    break;
+                case "10":
                     loggedIn = false;
                     break;
                 default:
-                    System.out.println("Please choose a number from 1 to 8.");
+                    System.out.println("Please choose a number from 1 to 10.");
             }
         }
     }
@@ -291,7 +313,128 @@ public class App {
 
     private void listAccounts() {
         for (User user : accounts.getUsers()) {
-            System.out.println(user.getRole() + ": " + user.getId() + " - " + user.getName());
+            System.out.println(user.getRole() + ": " + user.getId() + " - " + user.getName()
+                    + (user.isActive() ? "" : " [inactive]"));
+        }
+    }
+
+    private void showMyReservations(Student student) {
+        boolean found = false;
+        for (Lab lab : reservations.getLabs()) {
+            for (Seat seat : lab.getSeats()) {
+                if (student.getId().equals(seat.getStudentId())) {
+                    System.out.println(lab.getName() + " (" + lab.getId() + "), seat "
+                            + seat.getNumber());
+                    found = true;
+                }
+            }
+        }
+        if (!found) {
+            System.out.println("You have no reservation.");
+        }
+    }
+
+    private void changePassword(User user) throws IOException {
+        char[] currentPassword = readLine("Current password: ").toCharArray();
+        char[] newPassword = readLine("New password (at least 6 characters): ").toCharArray();
+        char[] repeatedPassword = readLine("Repeat the new password: ").toCharArray();
+        try {
+            if (!Arrays.equals(newPassword, repeatedPassword)) {
+                System.out.println("The new passwords do not match.");
+                return;
+            }
+            accounts.changePassword(user.getId(), currentPassword, newPassword);
+            saveData();
+            System.out.println("Password changed.");
+        } catch (IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
+        } finally {
+            Arrays.fill(currentPassword, '\0');
+            Arrays.fill(newPassword, '\0');
+            Arrays.fill(repeatedPassword, '\0');
+        }
+    }
+
+    private void manageStudents() throws IOException {
+        boolean managing = true;
+        while (managing) {
+            System.out.println("\nManage student accounts");
+            System.out.println("1. List students");
+            System.out.println("2. Deactivate a student");
+            System.out.println("3. Reactivate a student");
+            System.out.println("4. Reset a student password");
+            System.out.println("5. Back");
+            String choice = readLine("Choose an option: ");
+            switch (choice) {
+                case "1":
+                    listStudents();
+                    break;
+                case "2":
+                    setStudentActive(false);
+                    break;
+                case "3":
+                    setStudentActive(true);
+                    break;
+                case "4":
+                    resetStudentPassword();
+                    break;
+                case "5":
+                    managing = false;
+                    break;
+                default:
+                    System.out.println("Please choose a number from 1 to 5.");
+            }
+        }
+    }
+
+    private void listStudents() {
+        boolean found = false;
+        for (User user : accounts.getUsers()) {
+            if (user instanceof Student) {
+                System.out.println(user.getId() + " - " + user.getName() + ", "
+                        + reservations.getReservationCount(user.getId()) + " reservation(s)"
+                        + (user.isActive() ? "" : " [inactive]"));
+                found = true;
+            }
+        }
+        if (!found) {
+            System.out.println("No student accounts have been registered.");
+        }
+    }
+
+    private void setStudentActive(boolean active) throws IOException {
+        String id = readLine("Student ID: ");
+        try {
+            boolean changed = active ? accounts.activateStudent(id) : accounts.deactivateStudent(id);
+            if (!changed) {
+                System.out.println(active ? "That student is already active."
+                        : "That student is already inactive.");
+                return;
+            }
+            int cancelled = active ? 0 : reservations.cancelAllForStudent(id);
+            saveData();
+            if (active) {
+                System.out.println("Student activated.");
+            } else {
+                System.out.println("Student deactivated." + (cancelled > 0
+                        ? " " + cancelled + " reservation(s) cancelled." : ""));
+            }
+        } catch (IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
+        }
+    }
+
+    private void resetStudentPassword() throws IOException {
+        String id = readLine("Student ID: ");
+        char[] password = readLine("New password (at least 6 characters): ").toCharArray();
+        try {
+            accounts.resetPassword(id, password);
+            saveData();
+            System.out.println("Password reset. Tell the student the new password.");
+        } catch (IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
+        } finally {
+            Arrays.fill(password, '\0');
         }
     }
 
@@ -346,6 +489,11 @@ public class App {
 
     private String readLine(String prompt) {
         System.out.print(prompt);
+        if (!scanner.hasNextLine()) {
+            System.out.println();
+            System.out.println("Goodbye.");
+            System.exit(0);
+        }
         return scanner.nextLine().trim();
     }
 

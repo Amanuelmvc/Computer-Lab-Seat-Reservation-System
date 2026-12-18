@@ -32,14 +32,80 @@ public class AccountService {
     }
 
     public User authenticate(String id, char[] password) {
+        LoginResult result = login(id, password);
+        return result.isSuccess() ? result.getUser() : null;
+    }
+
+    public LoginResult login(String id, char[] password) {
         try {
             User user = findById(id);
-            if (user == null || !PasswordHasher.matches(password, user.getCredentialHash())) {
-                return null;
+            if (user == null) {
+                return LoginResult.unknownId();
             }
-            return user;
+            if (!PasswordHasher.matches(password, user.getCredentialHash())) {
+                return LoginResult.wrongPassword();
+            }
+            if (!user.isActive()) {
+                return LoginResult.inactiveAccount(user);
+            }
+            return LoginResult.success(user);
         } finally {
             clear(password);
+        }
+    }
+
+    public boolean deactivateStudent(String id) {
+        Student student = requireStudent(id);
+        if (!student.isActive()) {
+            return false;
+        }
+        student.setActive(false);
+        return true;
+    }
+
+    public boolean activateStudent(String id) {
+        Student student = requireStudent(id);
+        if (student.isActive()) {
+            return false;
+        }
+        student.setActive(true);
+        return true;
+    }
+
+    public void resetPassword(String id, char[] newPassword) {
+        try {
+            Student student = requireStudent(id);
+            if (newPassword == null || newPassword.length < 6) {
+                throw new IllegalArgumentException(
+                        "The password must be at least 6 characters.");
+            }
+            student.setCredentialHash(PasswordHasher.hash(newPassword));
+        } finally {
+            clear(newPassword);
+        }
+    }
+
+    public void changePassword(String id, char[] currentPassword, char[] newPassword) {
+        try {
+            User user = requireUser(id);
+            if (currentPassword == null || newPassword == null) {
+                throw new IllegalArgumentException("Enter the current and the new password.");
+            }
+            if (Arrays.equals(currentPassword, newPassword)) {
+                throw new IllegalArgumentException(
+                        "The new password must be different from the current password.");
+            }
+            if (!PasswordHasher.matches(currentPassword, user.getCredentialHash())) {
+                throw new IllegalArgumentException("The current password is not correct.");
+            }
+            if (newPassword.length < 6) {
+                throw new IllegalArgumentException(
+                        "The new password must be at least 6 characters.");
+            }
+            user.setCredentialHash(PasswordHasher.hash(newPassword));
+        } finally {
+            clear(currentPassword);
+            clear(newPassword);
         }
     }
 
@@ -68,18 +134,36 @@ public class AccountService {
         return false;
     }
 
-    void loadUser(String role, String id, String name, String credentialHash) {
+    void loadUser(String role, String id, String name, String credentialHash, boolean active) {
         if (id == null || id.trim().isEmpty() || name == null || name.trim().isEmpty()
                 || !PasswordHasher.isValidHash(credentialHash) || findById(id) != null) {
             throw new IllegalArgumentException("Invalid or duplicate account.");
         }
         if ("STUDENT".equals(role)) {
-            users.add(new Student(id, name, credentialHash));
+            Student student = new Student(id, name, credentialHash);
+            student.setActive(active);
+            users.add(student);
         } else if ("ADMIN".equals(role) && !hasAdmin()) {
             users.add(new Admin(id, name, credentialHash));
         } else {
             throw new IllegalArgumentException("Invalid account role.");
         }
+    }
+
+    private User requireUser(String id) {
+        User user = findById(id);
+        if (user == null) {
+            throw new IllegalArgumentException("That account was not found.");
+        }
+        return user;
+    }
+
+    private Student requireStudent(String id) {
+        User user = findById(id);
+        if (!(user instanceof Student)) {
+            throw new IllegalArgumentException("That student was not found.");
+        }
+        return (Student) user;
     }
 
     private void validateNewUser(String id, String name, char[] password) {

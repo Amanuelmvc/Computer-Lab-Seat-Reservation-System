@@ -9,6 +9,7 @@ import java.util.Base64;
 import java.util.List;
 
 public class DataStore {
+    private static final int CURRENT_VERSION = 3;
     private final Path file;
 
     public DataStore(Path file) {
@@ -27,7 +28,8 @@ public class DataStore {
         }
         String[] header = lines.get(firstRecord).split("\t", -1);
         if (header.length == 2 && "VERSION".equals(header[0])) {
-            loadVersionTwo(lines, firstRecord, accounts, reservations);
+            loadVersioned(lines, firstRecord, readVersion(header[1], firstRecord + 1),
+                    accounts, reservations);
         } else {
             loadLegacy(lines, accounts, reservations);
         }
@@ -35,10 +37,11 @@ public class DataStore {
 
     public void save(AccountService accounts, ReservationService reservations) throws IOException {
         List<String> lines = new ArrayList<>();
-        lines.add("VERSION\t2");
+        lines.add("VERSION\t" + CURRENT_VERSION);
         for (User user : accounts.getUsers()) {
             lines.add("USER\t" + user.getRole() + "\t" + encode(user.getId()) + "\t"
-                    + encode(user.getName()) + "\t" + user.getCredentialHash());
+                    + encode(user.getName()) + "\t" + user.getCredentialHash() + "\t"
+                    + (user.isActive() ? "ACTIVE" : "INACTIVE"));
         }
         for (Lab lab : reservations.getLabs()) {
             lines.add("LAB\t" + lab.getId() + "\t" + encode(lab.getName()) + "\t"
@@ -65,13 +68,15 @@ public class DataStore {
         }
     }
 
-    private void loadVersionTwo(List<String> lines, int firstRecord, AccountService accounts,
-            ReservationService reservations) throws IOException {
-        String[] header = lines.get(firstRecord).split("\t", -1);
-        if (header.length != 2 || !"2".equals(header[1])) {
-            throw invalidData(firstRecord + 1);
+    private int readVersion(String value, int lineNumber) throws IOException {
+        if (!"2".equals(value) && !"3".equals(value)) {
+            throw invalidData(lineNumber);
         }
+        return Integer.parseInt(value);
+    }
 
+    private void loadVersioned(List<String> lines, int firstRecord, int version,
+            AccountService accounts, ReservationService reservations) throws IOException {
         List<SavedBooking> bookings = new ArrayList<>();
         for (int index = firstRecord + 1; index < lines.size(); index++) {
             String line = lines.get(index);
@@ -80,8 +85,9 @@ public class DataStore {
             }
             String[] fields = line.split("\t", -1);
             try {
-                if (fields.length == 5 && "USER".equals(fields[0])) {
-                    accounts.loadUser(fields[1], decode(fields[2]), decode(fields[3]), fields[4]);
+                if ("USER".equals(fields[0]) && fields.length == userFieldCount(version)) {
+                    accounts.loadUser(fields[1], decode(fields[2]), decode(fields[3]), fields[4],
+                            version < 3 || readActive(fields[5]));
                 } else if (fields.length == 4 && "LAB".equals(fields[0])) {
                     reservations.loadLab(fields[1], decode(fields[2]),
                             Integer.parseInt(fields[3]));
@@ -103,6 +109,20 @@ public class DataStore {
         }
     }
 
+    private int userFieldCount(int version) {
+        return version < 3 ? 5 : 6;
+    }
+
+    private boolean readActive(String status) {
+        if ("ACTIVE".equals(status)) {
+            return true;
+        }
+        if ("INACTIVE".equals(status)) {
+            return false;
+        }
+        throw new IllegalArgumentException("Unknown account status.");
+    }
+
     private void loadLegacy(List<String> lines, AccountService accounts,
             ReservationService reservations) throws IOException {
         reservations.loadLab("L1", "Main Lab", 10);
@@ -115,7 +135,8 @@ public class DataStore {
             String[] fields = line.split("\t", -1);
             try {
                 if (fields.length == 5 && "USER".equals(fields[0])) {
-                    accounts.loadUser(fields[1], decode(fields[2]), decode(fields[3]), fields[4]);
+                    accounts.loadUser(fields[1], decode(fields[2]), decode(fields[3]), fields[4],
+                            true);
                 } else if (fields.length == 3 && "SEAT".equals(fields[0])) {
                     bookings.add(new SavedBooking(fields, index + 1));
                 } else {

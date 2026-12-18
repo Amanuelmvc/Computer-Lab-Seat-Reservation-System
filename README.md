@@ -26,6 +26,9 @@ This Java console program helps students reserve seats in a computer lab. Studen
 - View labs and their seats, reserve a free seat, change a reservation, or cancel one
 - Let administrators add labs with 1 to 100 seats each
 - Let administrators register students, list accounts, and cancel any reservation
+- Let administrators deactivate a student account, reactivate it, or reset its password
+- Let students and administrators change their own password
+- Show each student their own reservations
 - View a usage report for each lab and for all labs together
 - Save accounts and reservations in a local data file so they are still there after closing
 
@@ -34,12 +37,27 @@ This Java console program helps students reserve seats in a computer lab. Studen
 Install JDK 17 or newer. Open a terminal in this folder and run:
 
 ```text
-javac -d out Admin.java AccountService.java App.java DataStore.java Lab.java PasswordHasher.java ReservationService.java Seat.java Student.java User.java
+javac -d out Admin.java AccountService.java App.java DataStore.java Lab.java LoginResult.java PasswordHasher.java ReservationService.java Seat.java Student.java User.java
 java -cp out App
 ```
 
 The program creates `data/computer-lab-data.txt` the first time it saves information. Passwords are stored as salted hashes, not as plain text. Passwords are visible while typed in the terminal.
 
+## Run the Tests
+
+Compile the test class with the other files and run it. It prints one line per test and exits with a non-zero status if a test fails.
+
+```text
+javac -d out Admin.java AccountService.java App.java DataStore.java Lab.java LoginResult.java PasswordHasher.java ReservationService.java Seat.java Student.java Tests.java User.java
+java -cp out Tests
+```
+
+## Account Status and Data Files
+
+A student account is either active or inactive. An inactive student cannot sign in, and the reservations of a student are cancelled when the administrator deactivates the account. Only an administrator can reactivate it or reset its password. The password is always checked before the account status is reported, so a wrong password never reveals that an account exists or is inactive.
+
+The data file uses version 3. Files saved by earlier versions of the program (version 2, and the original single-lab format) are still loaded, and they are saved again in the current format the next time data is written. A file written by this version cannot be read by an older build of the program.
+
 ## Project Status
 
-This is a console-based project with local file storage. Administrators can add multiple labs and choose a seat count from 1 to 100 for each lab. Existing single-lab data is loaded into a default lab named "Main Lab". A graphical interface is not included.
+This is a console-based project with local file storage. Administrators can add multiple labs and choose a seat count from 1 to 100 for each lab. They can also manage student accounts: deactivate or reactivate an account and reset its password, and every user can change their own password. Existing single-lab data is loaded into a default lab named "Main Lab". A graphical interface is not included.

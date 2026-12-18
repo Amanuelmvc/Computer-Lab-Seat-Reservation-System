@@ -69,6 +69,23 @@ public class ReservationService {
         return seat != null && seat.cancelReservation();
     }
 
+    public int cancelAllForStudent(String studentId) {
+        if (studentId == null) {
+            return 0;
+        }
+        int cancelled = 0;
+        for (Lab lab : labs) {
+            for (Seat seat : lab.getSeats()) {
+                String owner = seat.getStudentId();
+                if (owner != null && owner.equalsIgnoreCase(studentId)
+                        && seat.cancelReservation(owner)) {
+                    cancelled++;
+                }
+            }
+        }
+        return cancelled;
+    }
+
     public int getReservedSeatCount() {
         int reserved = 0;
         for (Lab lab : labs) {

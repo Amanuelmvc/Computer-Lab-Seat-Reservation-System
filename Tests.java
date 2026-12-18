@@ -1,0 +1,390 @@
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
+
+public class Tests {
+    private static int passed;
+    private static int failed;
+
+    public static void main(String[] args) {
+        run("register and log in", Tests::testRegisterAndLogin);
+        run("registration validates its input", Tests::testRegistrationValidation);
+        run("deactivating a student blocks sign-in and frees seats",
+                Tests::testDeactivateBlocksLoginAndCancelsReservations);
+        run("cancelling reservations ignores ID letter case",
+                Tests::testCancelAllIgnoresIdCase);
+        run("reactivating a student restores sign-in", Tests::testReactivateRestoresLogin);
+        run("account management refuses unknown IDs and the administrator",
+                Tests::testAccountManagementRejectsUnknownAndAdmin);
+        run("an administrator can reset a student password", Tests::testResetPassword);
+        run("a user can change their own password", Tests::testChangePassword);
+        run("the administrator can change their own password",
+                Tests::testAdministratorChangesOwnPassword);
+        run("saving and loading keeps the account status", Tests::testSaveAndLoadKeepsStatus);
+        run("a version 2 data file still loads", Tests::testVersionTwoFileLoads);
+        run("the original single-lab data file still loads", Tests::testLegacyFileLoads);
+        run("an unsupported data file version is rejected", Tests::testUnsupportedVersionRejected);
+        run("a corrupt account status is rejected", Tests::testCorruptStatusRejected);
+        run("a duplicate account in a data file is rejected", Tests::testDuplicateAccountRejected);
+        run("a booking without a known student is rejected", Tests::testUnknownBookingOwnerRejected);
+        run("reservation rules still work", Tests::testReservationRules);
+        run("lab input is still validated", Tests::testLabValidation);
+
+        System.out.println();
+        System.out.println(passed + " passed, " + failed + " failed.");
+        if (failed > 0) {
+            System.exit(1);
+        }
+    }
+
+    private static void testRegisterAndLogin() throws Exception {
+        AccountService accounts = new AccountService();
+        Admin admin = accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
+        Student student = accounts.registerStudent("stu1", "Student One", password("pass123"));
+
+        check(accounts.hasAdmin(), "an administrator exists");
+        check(accounts.getUsers().size() == 2, "two accounts are stored");
+        check(accounts.authenticate("stu1", password("pass123")) == student,
+                "the student can log in");
+        check(accounts.authenticate("admin1", password("admin123")) == admin,
+                "the administrator can log in");
+        check(accounts.authenticate("stu1", password("wrong12")) == null,
+                "a wrong password is rejected");
+        check(accounts.authenticate("nobody", password("pass123")) == null,
+                "an unknown ID is rejected");
+    }
+
+    private static void testRegistrationValidation() {
+        AccountService accounts = new AccountService();
+
+        expectInvalid(() -> accounts.registerStudent("", "Student One", password("pass123")),
+                "a blank ID");
+        expectInvalid(() -> accounts.registerStudent("stu1", "   ", password("pass123")),
+                "a blank name");
+        expectInvalid(() -> accounts.registerStudent("stu1", "Student One", password("abc")),
+                "a short password");
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        expectInvalid(() -> accounts.registerStudent("STU1", "Another", password("pass123")),
+                "a duplicate ID that differs only in case");
+        check(accounts.getUsers().size() == 1, "only one account is stored");
+    }
+
+    private static void testDeactivateBlocksLoginAndCancelsReservations() {
+        AccountService accounts = new AccountService();
+        ReservationService reservations = new ReservationService();
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        reservations.addLab("Main Lab", 10);
+        check(reservations.reserveSeat("L1", 3, "stu1"), "the seat is reserved");
+
+        check(accounts.deactivateStudent("stu1"), "the first deactivation changes the account");
+        check(!accounts.deactivateStudent("stu1"), "a second deactivation changes nothing");
+
+        LoginResult blocked = accounts.login("stu1", password("pass123"));
+        check(blocked.getStatus() == LoginResult.Status.INACTIVE_ACCOUNT,
+                "the account reports that it is inactive");
+        check(accounts.authenticate("stu1", password("pass123")) == null,
+                "the original authenticate method also refuses the account");
+        check(accounts.login("stu1", password("wrong12")).getStatus()
+                == LoginResult.Status.WRONG_PASSWORD,
+                "a wrong password is reported before the account status");
+
+        check(reservations.cancelAllForStudent("stu1") == 1, "the reservation is cancelled");
+        check(reservations.cancelAllForStudent("stu1") == 0, "a second call cancels nothing");
+        check(reservations.getReservedSeatCount("L1") == 0, "the seat is free again");
+        check(reservations.reserveSeat("L1", 3, "stu2"), "another student can take the seat");
+    }
+
+    private static void testCancelAllIgnoresIdCase() {
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+        reservations.reserveSeat("L1", 4, "stu1");
+
+        check(reservations.cancelAllForStudent("STU1") == 1,
+                "the reservation is cancelled when the ID letter case differs");
+        check(reservations.getReservedSeatCount("L1") == 0, "the seat is free again");
+        check(reservations.cancelAllForStudent("stu1") == 0, "a second call cancels nothing");
+    }
+
+    private static void testReactivateRestoresLogin() {
+        AccountService accounts = new AccountService();
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+
+        check(accounts.deactivateStudent("stu1"), "the student is deactivated");
+        check(accounts.activateStudent("stu1"), "the student is activated again");
+        check(!accounts.activateStudent("stu1"), "a second activation changes nothing");
+        check(accounts.authenticate("stu1", password("pass123")) != null,
+                "the student can log in again");
+    }
+
+    private static void testAccountManagementRejectsUnknownAndAdmin() {
+        AccountService accounts = new AccountService();
+        accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+
+        expectInvalid(() -> accounts.deactivateStudent("nobody"), "an unknown ID");
+        expectInvalid(() -> accounts.deactivateStudent("admin1"), "the administrator account");
+        expectInvalid(() -> accounts.activateStudent("nobody"), "an unknown ID");
+        expectInvalid(() -> accounts.activateStudent("admin1"), "the administrator account");
+        expectInvalid(() -> accounts.resetPassword("nobody", password("newpass123")),
+                "an unknown ID");
+        expectInvalid(() -> accounts.resetPassword("admin1", password("newpass123")),
+                "the administrator account");
+        expectInvalid(() -> accounts.changePassword("nobody", password("pass123"),
+                password("newpass123")), "an unknown ID");
+        check(accounts.authenticate("admin1", password("admin123")) != null,
+                "the administrator account still works");
+    }
+
+    private static void testResetPassword() {
+        AccountService accounts = new AccountService();
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+
+        accounts.resetPassword("stu1", password("newpass123"));
+        check(accounts.authenticate("stu1", password("pass123")) == null,
+                "the old password stops working");
+        check(accounts.authenticate("stu1", password("newpass123")) != null,
+                "the new password works");
+
+        expectInvalid(() -> accounts.resetPassword("stu1", password("abc")),
+                "a short password");
+        check(accounts.authenticate("stu1", password("newpass123")) != null,
+                "a rejected reset keeps the password");
+    }
+
+    private static void testChangePassword() {
+        AccountService accounts = new AccountService();
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+
+        expectInvalid(() -> accounts.changePassword("stu1", password("wrong12"),
+                password("next123")), "a wrong current password");
+        expectInvalid(() -> accounts.changePassword("stu1", password("pass123"),
+                password("abc")), "a short new password");
+        expectInvalid(() -> accounts.changePassword("stu1", password("pass123"),
+                password("pass123")), "a new password equal to the current one");
+        check(accounts.authenticate("stu1", password("pass123")) != null,
+                "rejected changes keep the old password");
+
+        accounts.changePassword("stu1", password("pass123"), password("next123"));
+        check(accounts.authenticate("stu1", password("pass123")) == null,
+                "the old password stops working");
+        check(accounts.authenticate("stu1", password("next123")) != null,
+                "the new password works");
+    }
+
+    private static void testAdministratorChangesOwnPassword() {
+        AccountService accounts = new AccountService();
+        accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
+
+        accounts.changePassword("admin1", password("admin123"), password("admin456"));
+        check(accounts.authenticate("admin1", password("admin123")) == null,
+                "the old password stops working");
+        check(accounts.authenticate("admin1", password("admin456")) != null,
+                "the new password works");
+        check(accounts.hasAdmin(), "the administrator account still exists");
+    }
+
+    private static void testSaveAndLoadKeepsStatus() throws Exception {
+        Path file = newDataFile();
+        AccountService accounts = new AccountService();
+        ReservationService reservations = new ReservationService();
+        accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu2", "Student Two", password("pass456"));
+        reservations.addLab("Main Lab", 10);
+        reservations.reserveSeat("L1", 2, "stu1");
+        accounts.deactivateStudent("stu2");
+        new DataStore(file).save(accounts, reservations);
+
+        List<String> saved = Files.readAllLines(file, StandardCharsets.UTF_8);
+        check("VERSION\t3".equals(saved.get(0)), "the file uses data version 3");
+        check(saved.stream().anyMatch(line -> line.endsWith("\tINACTIVE")),
+                "the inactive status is written to the file");
+
+        AccountService loadedAccounts = new AccountService();
+        ReservationService loadedReservations = new ReservationService();
+        new DataStore(file).load(loadedAccounts, loadedReservations);
+        check(loadedAccounts.getUsers().size() == 3, "all accounts are loaded");
+        check(!loadedAccounts.findById("stu2").isActive(), "the inactive account stays inactive");
+        check(loadedAccounts.findById("stu1").isActive(), "the active account stays active");
+        check(loadedReservations.getReservedSeatCount("L1") == 1, "the reservation is loaded");
+        check(loadedAccounts.authenticate("stu1", password("pass123")) != null,
+                "the password survives the save");
+        check(loadedAccounts.login("stu2", password("pass456")).getStatus()
+                == LoginResult.Status.INACTIVE_ACCOUNT, "the inactive account cannot log in");
+    }
+
+    private static void testVersionTwoFileLoads() throws Exception {
+        Path file = newDataFile();
+        String adminHash = PasswordHasher.hash(password("admin123"));
+        String studentHash = PasswordHasher.hash(password("pass123"));
+        Files.write(file, List.of(
+                "VERSION\t2",
+                "USER\tADMIN\t" + encode("admin1") + "\t" + encode("Lab Admin") + "\t" + adminHash,
+                "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
+                        + studentHash,
+                "LAB\tL1\t" + encode("Main Lab") + "\t10",
+                "BOOKING\tL1\t2\t" + encode("stu1")), StandardCharsets.UTF_8);
+
+        AccountService accounts = new AccountService();
+        ReservationService reservations = new ReservationService();
+        new DataStore(file).load(accounts, reservations);
+
+        check(accounts.getUsers().size() == 2, "both accounts are loaded");
+        check(accounts.findById("stu1").isActive(), "a version 2 account is active");
+        check(reservations.findLab("L1").getSeatCount() == 10, "the lab is loaded");
+        check(reservations.getReservedSeatCount("L1") == 1, "the booking is loaded");
+        check(accounts.authenticate("stu1", password("pass123")) != null,
+                "the version 2 password still works");
+    }
+
+    private static void testLegacyFileLoads() throws Exception {
+        Path file = newDataFile();
+        String studentHash = PasswordHasher.hash(password("pass123"));
+        Files.write(file, List.of(
+                "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
+                        + studentHash,
+                "SEAT\t2\t" + encode("stu1")), StandardCharsets.UTF_8);
+
+        AccountService accounts = new AccountService();
+        ReservationService reservations = new ReservationService();
+        new DataStore(file).load(accounts, reservations);
+
+        check(reservations.getLabs().size() == 1, "the legacy lab is created");
+        check("Main Lab".equals(reservations.findLab("L1").getName()),
+                "the legacy lab is named Main Lab");
+        check(reservations.findLab("L1").getSeatCount() == 10,
+                "the legacy lab has ten seats");
+        check(reservations.getReservedSeatCount("L1") == 1, "the legacy booking is loaded");
+        check(accounts.authenticate("stu1", password("pass123")) != null,
+                "the legacy password still works");
+    }
+
+    private static void testUnsupportedVersionRejected() throws Exception {
+        Path file = newDataFile();
+        Files.writeString(file, "VERSION\t4\n", StandardCharsets.UTF_8);
+        expectInvalidData(file, "an unsupported data file version");
+    }
+
+    private static void testCorruptStatusRejected() throws Exception {
+        Path file = newDataFile();
+        String studentHash = PasswordHasher.hash(password("pass123"));
+        Files.write(file, List.of(
+                "VERSION\t3",
+                "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
+                        + studentHash + "\tMAYBE"), StandardCharsets.UTF_8);
+        expectInvalidData(file, "an unknown account status");
+    }
+
+    private static void testDuplicateAccountRejected() throws Exception {
+        Path file = newDataFile();
+        String studentHash = PasswordHasher.hash(password("pass123"));
+        String record = "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
+                + studentHash + "\tACTIVE";
+        Files.write(file, List.of("VERSION\t3", record, record), StandardCharsets.UTF_8);
+        expectInvalidData(file, "a duplicate account");
+    }
+
+    private static void testUnknownBookingOwnerRejected() throws Exception {
+        Path file = newDataFile();
+        String studentHash = PasswordHasher.hash(password("pass123"));
+        Files.write(file, List.of(
+                "VERSION\t3",
+                "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
+                        + studentHash + "\tACTIVE",
+                "LAB\tL1\t" + encode("Main Lab") + "\t10",
+                "BOOKING\tL1\t2\t" + encode("ghost")), StandardCharsets.UTF_8);
+        expectInvalidData(file, "a booking without a known student");
+    }
+
+    private static void testReservationRules() {
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+        reservations.addLab("Second Lab", 5);
+
+        check(reservations.getLabs().size() == 2, "two labs exist");
+        check(reservations.findLab("L2").getSeatCount() == 5, "the second lab has five seats");
+        check(reservations.reserveSeat("L1", 1, "stu1"), "a free seat can be reserved");
+        check(!reservations.reserveSeat("L1", 2, "stu1"),
+                "a student keeps only one reservation across labs");
+        check(!reservations.reserveSeat("L1", 1, "stu2"), "a reserved seat is not free");
+        check(reservations.changeReservation("L1", 1, "L2", 5, "stu1"),
+                "a reservation can move to another lab");
+        check(reservations.getReservedSeatCount("L1") == 0, "the old seat is free");
+        check(reservations.getReservedSeatCount("L2") == 1, "the new seat is reserved");
+        check(!reservations.cancelReservation("L2", 5, "stu2"),
+                "another student cannot cancel the reservation");
+        check(reservations.cancelReservation("L2", 5, "stu1"), "the owner can cancel it");
+        check(reservations.getReservationCount("stu1") == 0, "the student has no reservation");
+        check(reservations.cancelAllForStudent("stu1") == 0, "there is nothing left to cancel");
+    }
+
+    private static void testLabValidation() {
+        ReservationService reservations = new ReservationService();
+
+        expectInvalid(() -> reservations.addLab("", 5), "a blank lab name");
+        expectInvalid(() -> reservations.addLab("Main Lab", 0), "zero seats");
+        expectInvalid(() -> reservations.addLab("Main Lab", 101), "too many seats");
+        reservations.addLab("Main Lab", 100);
+        expectInvalid(() -> reservations.addLab("main lab", 5),
+                "a duplicate lab name that differs only in case");
+        check(reservations.getLabs().size() == 1, "only one lab is stored");
+    }
+
+    private static void run(String name, TestCase test) {
+        try {
+            test.run();
+            passed++;
+            System.out.println("PASS " + name);
+        } catch (Throwable failure) {
+            failed++;
+            System.out.println("FAIL " + name + ": " + failure);
+        }
+    }
+
+    private interface TestCase {
+        void run() throws Exception;
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+    }
+
+    private static void expectInvalid(Runnable action, String label) {
+        try {
+            action.run();
+        } catch (IllegalArgumentException exception) {
+            return;
+        }
+        throw new AssertionError(label + " was accepted.");
+    }
+
+    private static void expectInvalidData(Path file, String label) {
+        try {
+            new DataStore(file).load(new AccountService(), new ReservationService());
+        } catch (IOException exception) {
+            return;
+        }
+        throw new AssertionError(label + " was accepted.");
+    }
+
+    private static Path newDataFile() throws IOException {
+        Path file = Files.createTempFile("lab-seat-test", ".txt");
+        file.toFile().deleteOnExit();
+        return file;
+    }
+
+    private static char[] password(String value) {
+        return value.toCharArray();
+    }
+
+    private static String encode(String value) {
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(value.getBytes(StandardCharsets.UTF_8));
+    }
+}

@@ -1,7 +1,8 @@
 public abstract class User {
     private final String id;
     private final String name;
-    private final String credentialHash;
+    private String credentialHash;
+    private boolean active = true;
 
     protected User(String id, String name, String credentialHash) {
         this.id = id;
@@ -17,9 +18,21 @@ public abstract class User {
         return name;
     }
 
+    public boolean isActive() {
+        return active;
+    }
+
     String getCredentialHash() {
         return credentialHash;
     }
 
     public abstract String getRole();
+
+    void setActive(boolean active) {
+        this.active = active;
+    }
+
+    void setCredentialHash(String credentialHash) {
+        this.credentialHash = credentialHash;
+    }
 }
