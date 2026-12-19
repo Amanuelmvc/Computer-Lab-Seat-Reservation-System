@@ -1,5 +1,7 @@
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -34,6 +36,7 @@ public class Tests {
         run("reservation rules still work", Tests::testReservationRules);
         run("lab input is still validated", Tests::testLabValidation);
         run("administrators can rename and remove labs", Tests::testLabManagement);
+        run("the seat map shows every seat and its owner", Tests::testSeatMap);
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed.");
@@ -321,6 +324,44 @@ public class Tests {
         check(reservations.cancelReservation("L2", 5, "stu1"), "the owner can cancel it");
         check(reservations.getReservationCount("stu1") == 0, "the student has no reservation");
         check(reservations.cancelAllForStudent("stu1") == 0, "there is nothing left to cancel");
+    }
+
+    private static void testSeatMap() throws Exception {
+        AccountService accounts = new AccountService();
+        ReservationService reservations = new ReservationService();
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        reservations.addLab("Small Lab", 3);
+        reservations.reserveSeat("L1", 2, "stu1");
+
+        String output = captureOutput(() -> App.printSeatMap(reservations.findLab("L1"), accounts));
+        check(output.contains("Seat map for L1 - Small Lab"), "the map names the lab");
+        check(output.contains("  1 [ ]"), "seat 1 is shown as available");
+        check(output.contains("  2 [X]"), "seat 2 is shown as reserved");
+        check(output.contains("  3 [ ]"), "seat 3 is shown as available");
+        check(output.contains("[ ] available   [X] reserved"), "the map explains its symbols");
+        check(output.contains("Seat 2 is reserved by Student One (stu1)."),
+                "the owner of a reserved seat is listed");
+        check(output.contains("1 of 3 seats are reserved."), "the map summarises the lab");
+
+        reservations.addLab("Big Lab", 25);
+        String big = captureOutput(() -> App.printSeatMap(reservations.findLab("L2"), accounts));
+        check(big.contains(" 10 [ ]"), "the first row ends at seat ten");
+        check(big.contains(" 11 [ ]"), "the second row starts at seat eleven");
+        check(big.contains(" 25 [ ]"), "the last seat is shown");
+        check(big.contains("All 25 seats are available."), "an empty lab is summarised");
+        check(big.lines().count() == 6, "twenty-five seats wrap onto three rows");
+    }
+
+    private static String captureOutput(Runnable action) {
+        PrintStream originalOut = System.out;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(captured, true, StandardCharsets.UTF_8));
+        try {
+            action.run();
+        } finally {
+            System.setOut(originalOut);
+        }
+        return captured.toString(StandardCharsets.UTF_8);
     }
 
     private static void testLabManagement() throws Exception {

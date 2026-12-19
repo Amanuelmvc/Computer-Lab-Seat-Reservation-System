@@ -1,9 +1,12 @@
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Scanner;
 
 public class App {
+    private static final int SEATS_PER_ROW = 10;
+
     private final Scanner scanner;
     private final AccountService accounts = new AccountService();
     private final ReservationService reservations = new ReservationService();
@@ -225,14 +228,36 @@ public class App {
         if (lab == null) {
             return;
         }
-        for (Seat seat : lab.getSeats()) {
-            if (!seat.isReserved()) {
-                System.out.println("Seat " + seat.getNumber() + ": Available");
-            } else {
-                User owner = accounts.findById(seat.getStudentId());
-                System.out.println("Seat " + seat.getNumber() + ": Reserved by "
-                        + owner.getName() + " (" + owner.getId() + ")");
+        printSeatMap(lab, accounts);
+    }
+
+    static void printSeatMap(Lab lab, AccountService accounts) {
+        System.out.println("Seat map for " + lab.getId() + " - " + lab.getName() + ":");
+        List<Seat> seats = lab.getSeats();
+        for (int index = 0; index < seats.size(); index++) {
+            Seat seat = seats.get(index);
+            if (index > 0 && index % SEATS_PER_ROW == 0) {
+                System.out.println();
             }
+            System.out.print(String.format("%3d [%s]  ", seat.getNumber(),
+                    seat.isReserved() ? "X" : " "));
+        }
+        System.out.println();
+        System.out.println("[ ] available   [X] reserved");
+        int reservedCount = 0;
+        for (Seat seat : seats) {
+            if (seat.isReserved()) {
+                User owner = accounts.findById(seat.getStudentId());
+                System.out.println("Seat " + seat.getNumber() + " is reserved by "
+                        + owner.getName() + " (" + owner.getId() + ").");
+                reservedCount++;
+            }
+        }
+        if (reservedCount == 0) {
+            System.out.println("All " + lab.getSeatCount() + " seats are available.");
+        } else {
+            System.out.println(reservedCount + " of " + lab.getSeatCount()
+                    + " seats are reserved.");
         }
     }
 
