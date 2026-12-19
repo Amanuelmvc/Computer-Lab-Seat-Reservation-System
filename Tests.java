@@ -33,6 +33,7 @@ public class Tests {
         run("a booking without a known student is rejected", Tests::testUnknownBookingOwnerRejected);
         run("reservation rules still work", Tests::testReservationRules);
         run("lab input is still validated", Tests::testLabValidation);
+        run("administrators can rename and remove labs", Tests::testLabManagement);
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed.");
@@ -320,6 +321,43 @@ public class Tests {
         check(reservations.cancelReservation("L2", 5, "stu1"), "the owner can cancel it");
         check(reservations.getReservationCount("stu1") == 0, "the student has no reservation");
         check(reservations.cancelAllForStudent("stu1") == 0, "there is nothing left to cancel");
+    }
+
+    private static void testLabManagement() throws Exception {
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+        reservations.addLab("Second Lab", 5);
+
+        Lab renamed = reservations.renameLab("L1", "Physics Lab");
+        check("Physics Lab".equals(renamed.getName()), "the lab reports the new name");
+        check("Physics Lab".equals(reservations.findLab("L1").getName()),
+                "the new name is stored");
+
+        expectInvalid(() -> reservations.renameLab("L9", "Nowhere"), "renaming an unknown lab");
+        expectInvalid(() -> reservations.renameLab("L1", "   "), "a blank lab name");
+        expectInvalid(() -> reservations.renameLab("L1", "second lab"),
+                "a duplicate lab name");
+
+        reservations.reserveSeat("L2", 3, "stu1");
+        reservations.renameLab("L2", "Chemistry Lab");
+        check(reservations.getReservedSeatCount("L2") == 1, "renaming keeps reservations");
+
+        check(!reservations.removeLab("L2"), "a lab with reservations is not removed");
+        check(reservations.findLab("L2") != null, "the lab still exists after a refused removal");
+
+        reservations.cancelReservation("L2", 3, "stu1");
+        check(reservations.removeLab("L2"), "an empty lab is removed");
+        check(reservations.findLab("L2") == null, "the removed lab is gone");
+        check(reservations.getLabs().size() == 1, "one lab remains");
+        expectInvalid(() -> reservations.removeLab("L1"), "removing the last remaining lab");
+
+        Path file = newDataFile();
+        new DataStore(file).save(new AccountService(), reservations);
+        ReservationService reloaded = new ReservationService();
+        new DataStore(file).load(new AccountService(), reloaded);
+        check("Physics Lab".equals(reloaded.findLab("L1").getName()),
+                "the renamed lab is saved");
+        check(reloaded.findLab("L2") == null, "the removed lab stays removed");
     }
 
     private static void testLabValidation() {

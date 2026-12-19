@@ -164,7 +164,7 @@ public class App {
             System.out.println("\nAdministrator menu");
             System.out.println("1. View labs");
             System.out.println("2. View seats in a lab");
-            System.out.println("3. Add a lab");
+            System.out.println("3. Manage labs");
             System.out.println("4. Register a student");
             System.out.println("5. List accounts");
             System.out.println("6. Manage student accounts");
@@ -181,7 +181,7 @@ public class App {
                     showSeats();
                     break;
                 case "3":
-                    addLab();
+                    manageLabs();
                     break;
                 case "4":
                     registerStudent();
@@ -244,6 +244,72 @@ public class App {
             Lab lab = reservations.addLab(name, seatCount);
             saveData();
             System.out.println("Lab " + lab.getId() + " added.");
+        } catch (IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
+        }
+    }
+
+    private void manageLabs() throws IOException {
+        boolean managing = true;
+        while (managing) {
+            System.out.println("\nManage labs");
+            System.out.println("1. List labs");
+            System.out.println("2. Add a lab");
+            System.out.println("3. Rename a lab");
+            System.out.println("4. Remove a lab");
+            System.out.println("5. Back");
+            String choice = readLine("Choose an option: ");
+            switch (choice) {
+                case "1":
+                    showLabs();
+                    break;
+                case "2":
+                    addLab();
+                    break;
+                case "3":
+                    renameLab();
+                    break;
+                case "4":
+                    removeLab();
+                    break;
+                case "5":
+                    managing = false;
+                    break;
+                default:
+                    System.out.println("Please choose a number from 1 to 5.");
+            }
+        }
+    }
+
+    private void renameLab() throws IOException {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        String name = readLine("New lab name: ");
+        try {
+            Lab renamed = reservations.renameLab(lab.getId(), name);
+            saveData();
+            System.out.println("Lab " + renamed.getId() + " renamed to " + renamed.getName() + ".");
+        } catch (IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
+        }
+    }
+
+    private void removeLab() throws IOException {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        try {
+            if (reservations.removeLab(lab.getId())) {
+                saveData();
+                System.out.println("Lab " + lab.getId() + " removed.");
+            } else {
+                System.out.println("The lab still has "
+                        + reservations.getReservedSeatCount(lab.getId())
+                        + " reservation(s). Cancel them first.");
+            }
         } catch (IllegalArgumentException exception) {
             System.out.println(exception.getMessage());
         }

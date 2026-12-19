@@ -31,6 +31,37 @@ public class ReservationService {
         return loadLab("L" + nextId, name.trim(), seatCount);
     }
 
+    public Lab renameLab(String labId, String newName) {
+        Lab lab = findLab(labId);
+        if (lab == null) {
+            throw new IllegalArgumentException("That lab was not found.");
+        }
+        validateLabName(newName);
+        String trimmedName = newName.trim();
+        for (Lab other : labs) {
+            if (other != lab && other.getName().equalsIgnoreCase(trimmedName)) {
+                throw new IllegalArgumentException("A lab with that name already exists.");
+            }
+        }
+        lab.setName(trimmedName);
+        return lab;
+    }
+
+    public boolean removeLab(String labId) {
+        Lab lab = findLab(labId);
+        if (lab == null) {
+            throw new IllegalArgumentException("That lab was not found.");
+        }
+        if (labs.size() == 1) {
+            throw new IllegalArgumentException("The program needs at least one lab.");
+        }
+        if (getReservedSeatCount(lab.getId()) > 0) {
+            return false;
+        }
+        labs.remove(lab);
+        return true;
+    }
+
     public boolean reserveSeat(String labId, int seatNumber, String studentId) {
         Seat seat = findSeat(labId, seatNumber);
         return seat != null && studentId != null
@@ -151,10 +182,16 @@ public class ReservationService {
     }
 
     private void validateLab(String name, int seatCount) {
-        if (name == null || name.trim().isEmpty() || seatCount < 1
-                || seatCount > MAX_SEATS_PER_LAB) {
+        validateLabName(name);
+        if (seatCount < 1 || seatCount > MAX_SEATS_PER_LAB) {
             throw new IllegalArgumentException("Enter a lab name and 1 to "
                     + MAX_SEATS_PER_LAB + " seats.");
+        }
+    }
+
+    private void validateLabName(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("Enter a lab name.");
         }
     }
 }

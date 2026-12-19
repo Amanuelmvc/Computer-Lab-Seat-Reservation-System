@@ -4,7 +4,7 @@ import java.util.List;
 
 public class Lab {
     private final String id;
-    private final String name;
+    private String name;
     private final List<Seat> seats = new ArrayList<>();
 
     Lab(String id, String name, int seatCount) {
@@ -21,6 +21,10 @@ public class Lab {
 
     public String getName() {
         return name;
+    }
+
+    void setName(String name) {
+        this.name = name;
     }
 
     public int getSeatCount() {
