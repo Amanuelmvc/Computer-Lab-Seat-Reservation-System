@@ -530,26 +530,64 @@ public class App {
     }
 
     private void showUsageReport() {
+        printUsageReport(accounts, reservations);
+    }
+
+    static void printUsageReport(AccountService accounts, ReservationService reservations) {
         int totalSeats = 0;
         int reservedSeats = 0;
+        Lab busiestLab = null;
         for (Lab lab : reservations.getLabs()) {
             int reserved = reservations.getReservedSeatCount(lab.getId());
             totalSeats += lab.getSeatCount();
             reservedSeats += reserved;
-            System.out.println(lab.getName() + " (" + lab.getId() + "): "
-                    + reserved + " reserved, " + (lab.getSeatCount() - reserved)
-                    + " available of " + lab.getSeatCount());
+            System.out.println(lab.getName() + " (" + lab.getId() + "): " + reserved + " of "
+                    + lab.getSeatCount() + " seats reserved" + percent(reserved,
+                    lab.getSeatCount()) + ", " + (lab.getSeatCount() - reserved) + " available.");
+            if (busiestLab == null
+                    || reserved > reservations.getReservedSeatCount(busiestLab.getId())) {
+                busiestLab = lab;
+            }
         }
+        System.out.println();
+        System.out.println("Labs: " + reservations.getLabs().size());
         System.out.println("Total seats: " + totalSeats);
-        System.out.println("Reserved seats: " + reservedSeats);
+        System.out.println("Reserved seats: " + reservedSeats + percent(reservedSeats, totalSeats));
         System.out.println("Available seats: " + (totalSeats - reservedSeats));
+        if (reservedSeats == 0) {
+            System.out.println("No seats are reserved yet.");
+        } else {
+            System.out.println("Busiest lab: " + busiestLab.getName() + " (" + busiestLab.getId()
+                    + ").");
+        }
+        int activeStudents = 0;
+        int inactiveStudents = 0;
+        for (User user : accounts.getUsers()) {
+            if (user instanceof Student) {
+                if (user.isActive()) {
+                    activeStudents++;
+                } else {
+                    inactiveStudents++;
+                }
+            }
+        }
+        System.out.println("Student accounts: " + activeStudents + " active, " + inactiveStudents
+                + " inactive");
         System.out.println("Student reservations:");
         for (User user : accounts.getUsers()) {
             if (user instanceof Student) {
-                System.out.println(user.getName() + " (" + user.getId() + "): "
+                System.out.println(user.getName() + " (" + user.getId() + ")"
+                        + (user.isActive() ? "" : " [inactive]") + ": "
                         + reservations.getReservationCount(user.getId()));
             }
         }
+    }
+
+    private static String percent(int reserved, int totalSeats) {
+        if (totalSeats == 0) {
+            return " (0% occupied)";
+        }
+        return " (" + (reserved * 100 / totalSeats) + "% occupied)";
     }
 
     private Lab chooseLab() {

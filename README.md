@@ -31,7 +31,7 @@ This Java console program helps students reserve seats in a computer lab. Studen
 - Let administrators deactivate a student account, reactivate it, or reset its password
 - Let students and administrators change their own password
 - Show each student their own reservations
-- View a usage report for each lab and for all labs together
+- View a usage report for each lab and for all labs together, with occupancy percentages, the busiest lab, and account totals
 - Save accounts and reservations in a local data file so they are still there after closing
 
 ## Run the Program

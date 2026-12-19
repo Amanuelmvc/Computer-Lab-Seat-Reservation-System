@@ -37,6 +37,7 @@ public class Tests {
         run("lab input is still validated", Tests::testLabValidation);
         run("administrators can rename and remove labs", Tests::testLabManagement);
         run("the seat map shows every seat and its owner", Tests::testSeatMap);
+        run("the usage report shows occupancy and account totals", Tests::testUsageReport);
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed.");
@@ -324,6 +325,47 @@ public class Tests {
         check(reservations.cancelReservation("L2", 5, "stu1"), "the owner can cancel it");
         check(reservations.getReservationCount("stu1") == 0, "the student has no reservation");
         check(reservations.cancelAllForStudent("stu1") == 0, "there is nothing left to cancel");
+    }
+
+    private static void testUsageReport() throws Exception {
+        AccountService accounts = new AccountService();
+        ReservationService reservations = new ReservationService();
+        accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu2", "Student Two", password("pass456"));
+        accounts.registerStudent("stu3", "Student Three", password("pass789"));
+        reservations.addLab("Main Lab", 10);
+        reservations.addLab("Second Lab", 4);
+        reservations.reserveSeat("L1", 1, "stu1");
+        reservations.reserveSeat("L2", 2, "stu3");
+        accounts.deactivateStudent("stu2");
+
+        String output = captureOutput(() -> App.printUsageReport(accounts, reservations));
+        check(output.contains("Main Lab (L1): 1 of 10 seats reserved (10% occupied), 9 available."),
+                "each lab shows its occupancy");
+        check(output.contains("Second Lab (L2): 1 of 4 seats reserved (25% occupied), 3 available."),
+                "occupancy is relative to the lab size");
+        check(output.contains("Labs: 2"), "the report counts the labs");
+        check(output.contains("Total seats: 14"), "the report totals the seats");
+        check(output.contains("Reserved seats: 2 (14% occupied)"),
+                "overall occupancy uses integer percentages");
+        check(output.contains("Available seats: 12"), "the report totals the free seats");
+        check(output.contains("Busiest lab: Main Lab (L1)."),
+                "the lab with the most reservations is named");
+        check(output.contains("Student accounts: 2 active, 1 inactive"),
+                "the report counts active and inactive students");
+        check(output.contains("Student One (stu1): 1"), "per-student reservations are listed");
+        check(output.contains("Student Three (stu3): 1"),
+                "reservations in other labs are counted");
+        check(output.contains("Student Two (stu2) [inactive]: 0"),
+                "inactive students keep their line in the report");
+
+        ReservationService emptyReservations = new ReservationService();
+        emptyReservations.addLab("Empty Lab", 8);
+        String empty = captureOutput(() -> App.printUsageReport(accounts, emptyReservations));
+        check(empty.contains("Empty Lab (L1): 0 of 8 seats reserved (0% occupied), 8 available."),
+                "an empty lab shows zero occupancy");
+        check(empty.contains("No seats are reserved yet."), "an empty report has no busiest lab");
     }
 
     private static void testSeatMap() throws Exception {
