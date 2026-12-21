@@ -350,7 +350,7 @@ public class App {
             saveData();
             System.out.println("Seat reserved.");
         } else {
-            System.out.println("That seat is unavailable, or you already have a reservation.");
+            System.out.println("That seat is unavailable, or you already hold three reservations.");
         }
     }
 

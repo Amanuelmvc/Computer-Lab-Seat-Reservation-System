@@ -4,6 +4,7 @@ import java.util.List;
 
 public class ReservationService {
     public static final int MAX_SEATS_PER_LAB = 100;
+    public static final int MAX_RESERVATIONS_PER_STUDENT = 3;
     private final List<Lab> labs = new ArrayList<>();
 
     public List<Lab> getLabs() {
@@ -65,7 +66,7 @@ public class ReservationService {
     public boolean reserveSeat(String labId, int seatNumber, String studentId) {
         Seat seat = findSeat(labId, seatNumber);
         return seat != null && studentId != null
-                && getReservationCount(studentId) == 0
+                && getReservationCount(studentId) < MAX_RESERVATIONS_PER_STUDENT
                 && seat.reserve(studentId);
     }
 
@@ -171,7 +172,8 @@ public class ReservationService {
 
     void loadReservation(String labId, int seatNumber, String studentId) {
         Seat seat = findSeat(labId, seatNumber);
-        if (seat == null || getReservationCount(studentId) > 0 || !seat.reserve(studentId)) {
+        if (seat == null || getReservationCount(studentId) >= MAX_RESERVATIONS_PER_STUDENT
+                || !seat.reserve(studentId)) {
             throw new IllegalArgumentException("Invalid or duplicate seat reservation.");
         }
     }

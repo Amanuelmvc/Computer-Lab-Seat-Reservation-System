@@ -34,6 +34,7 @@ public class Tests {
         run("a duplicate account in a data file is rejected", Tests::testDuplicateAccountRejected);
         run("a booking without a known student is rejected", Tests::testUnknownBookingOwnerRejected);
         run("reservation rules still work", Tests::testReservationRules);
+        run("a student can hold three reservations", Tests::testReservationLimit);
         run("lab input is still validated", Tests::testLabValidation);
         run("administrators can rename and remove labs", Tests::testLabManagement);
         run("the seat map shows every seat and its owner", Tests::testSeatMap);
@@ -313,18 +314,43 @@ public class Tests {
         check(reservations.getLabs().size() == 2, "two labs exist");
         check(reservations.findLab("L2").getSeatCount() == 5, "the second lab has five seats");
         check(reservations.reserveSeat("L1", 1, "stu1"), "a free seat can be reserved");
-        check(!reservations.reserveSeat("L1", 2, "stu1"),
-                "a student keeps only one reservation across labs");
+        check(reservations.reserveSeat("L2", 5, "stu1"),
+                "a student can reserve in another lab too");
         check(!reservations.reserveSeat("L1", 1, "stu2"), "a reserved seat is not free");
-        check(reservations.changeReservation("L1", 1, "L2", 5, "stu1"),
+        check(reservations.changeReservation("L1", 1, "L2", 4, "stu1"),
                 "a reservation can move to another lab");
         check(reservations.getReservedSeatCount("L1") == 0, "the old seat is free");
-        check(reservations.getReservedSeatCount("L2") == 1, "the new seat is reserved");
+        check(reservations.getReservedSeatCount("L2") == 2, "the new seat is reserved");
         check(!reservations.cancelReservation("L2", 5, "stu2"),
                 "another student cannot cancel the reservation");
         check(reservations.cancelReservation("L2", 5, "stu1"), "the owner can cancel it");
+        check(reservations.getReservationCount("stu1") == 1, "one reservation is left");
+        check(reservations.cancelAllForStudent("stu1") == 1, "the last reservation is cancelled");
         check(reservations.getReservationCount("stu1") == 0, "the student has no reservation");
         check(reservations.cancelAllForStudent("stu1") == 0, "there is nothing left to cancel");
+    }
+
+    private static void testReservationLimit() {
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+        reservations.addLab("Second Lab", 5);
+
+        check(reservations.reserveSeat("L1", 1, "stu1"), "the first reservation is accepted");
+        check(reservations.reserveSeat("L1", 2, "stu1"), "the second reservation is accepted");
+        check(reservations.reserveSeat("L2", 5, "stu1"), "the third reservation is accepted");
+        check(!reservations.reserveSeat("L1", 3, "stu1"), "a fourth reservation is refused");
+        check(reservations.getReservationCount("stu1") == 3, "only three reservations are kept");
+        check(reservations.reserveSeat("L1", 3, "stu2"), "another student can still reserve");
+        check(reservations.cancelReservation("L2", 5, "stu1"), "cancelling frees a slot");
+        check(reservations.reserveSeat("L1", 4, "stu1"), "the student can reserve again");
+
+        ReservationService loading = new ReservationService();
+        loading.addLab("Main Lab", 10);
+        loading.reserveSeat("L1", 4, "stu1");
+        loading.reserveSeat("L1", 5, "stu1");
+        loading.reserveSeat("L1", 6, "stu1");
+        expectInvalid(() -> loading.loadReservation("L1", 7, "stu1"),
+                "a data file with a fourth booking");
     }
 
     private static void testUsageReport() throws Exception {
