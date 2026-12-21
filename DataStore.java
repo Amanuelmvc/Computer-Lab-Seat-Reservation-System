@@ -59,6 +59,10 @@ public class DataStore {
 
         Path parent = file.toAbsolutePath().getParent();
         Files.createDirectories(parent);
+        Path backupFile = file.resolveSibling(file.getFileName() + ".bak");
+        if (Files.exists(file) && Files.size(file) > 0) {
+            Files.copy(file, backupFile, StandardCopyOption.REPLACE_EXISTING);
+        }
         Path temporaryFile = file.resolveSibling(file.getFileName() + ".tmp");
         Files.write(temporaryFile, lines, StandardCharsets.UTF_8);
         try {

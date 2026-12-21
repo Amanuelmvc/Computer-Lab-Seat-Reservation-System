@@ -34,6 +34,7 @@ public class Tests {
                 Tests::testSaveAndLoadKeepsReservationTime);
         run("a version 2 data file still loads", Tests::testVersionTwoFileLoads);
         run("a version 3 data file still loads", Tests::testVersionThreeFileLoads);
+        run("saving keeps a backup of the previous data", Tests::testSaveCreatesBackup);
         run("the original single-lab data file still loads", Tests::testLegacyFileLoads);
         run("an unsupported data file version is rejected", Tests::testUnsupportedVersionRejected);
         run("a booking with an impossible time is rejected", Tests::testBadReservationTimeRejected);
@@ -307,6 +308,33 @@ public class Tests {
                 "LAB\tL1\t" + encode("Main Lab") + "\t10",
                 "BOOKING\tL1\t2\t" + encode("stu1") + "\tyesterday"), StandardCharsets.UTF_8);
         expectInvalidData(file, "a booking with a made-up time");
+    }
+
+    private static void testSaveCreatesBackup() throws Exception {
+        Path file = newDataFile();
+        Path backup = file.resolveSibling(file.getFileName() + ".bak");
+        backup.toFile().deleteOnExit();
+        AccountService accounts = new AccountService();
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+
+        new DataStore(file).save(accounts, reservations);
+        check(!Files.exists(backup), "the first save has nothing to back up yet");
+
+        reservations.addLab("Second Lab", 5);
+        new DataStore(file).save(accounts, reservations);
+        check(Files.exists(backup), "a later save leaves a backup behind");
+        List<String> backupLines = Files.readAllLines(backup, StandardCharsets.UTF_8);
+        check(backupLines.stream().noneMatch(line -> line.startsWith("LAB\tL2")),
+                "the backup keeps the content before the latest change");
+        check(backupLines.get(0).startsWith("VERSION\t"), "the backup is a full data file");
+
+        AccountService reloadedAccounts = new AccountService();
+        ReservationService reloadedReservations = new ReservationService();
+        new DataStore(backup).load(reloadedAccounts, reloadedReservations);
+        check(reloadedReservations.getLabs().size() == 1,
+                "the backup can be loaded on its own");
     }
 
     private static void testVersionTwoFileLoads() throws Exception {
