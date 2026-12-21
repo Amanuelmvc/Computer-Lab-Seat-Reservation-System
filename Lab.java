@@ -42,6 +42,19 @@ public class Lab {
         }
     }
 
+    boolean lastSeatsFree(int count) {
+        for (int index = seats.size() - count; index < seats.size(); index++) {
+            if (seats.get(index).isReserved()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void removeLastSeats(int count) {
+        seats.subList(seats.size() - count, seats.size()).clear();
+    }
+
     Seat findSeat(int seatNumber) {
         if (seatNumber < 1 || seatNumber > seats.size()) {
             return null;
