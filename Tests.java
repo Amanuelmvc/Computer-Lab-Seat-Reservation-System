@@ -56,6 +56,7 @@ public class Tests {
         run("the last seats of a lab can be removed", Tests::testRemoveSeatsFromLab);
         run("the seat map shows every seat and its owner", Tests::testSeatMap);
         run("the usage report shows occupancy and account totals", Tests::testUsageReport);
+        run("the usage report can be saved as text", Tests::testUsageReportText);
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed.");
@@ -506,6 +507,30 @@ public class Tests {
         check(empty.contains("Empty Lab (L1): 0 of 8 seats reserved (0% occupied), 8 available."),
                 "an empty lab shows zero occupancy");
         check(empty.contains("No seats are reserved yet."), "an empty report has no busiest lab");
+    }
+
+    private static void testUsageReportText() throws Exception {
+        AccountService accounts = new AccountService();
+        ReservationService reservations = new ReservationService();
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        reservations.addLab("Main Lab", 10);
+        reservations.reserveSeat("L1", 1, "stu1");
+
+        String text = App.usageReportText(accounts, reservations);
+        check(text.contains("Main Lab (L1): 1 of 10 seats reserved (10% occupied), 9 available."),
+                "the report text keeps the lab lines");
+        check(text.contains("Student accounts: 1 active, 0 inactive"),
+                "the report text keeps the account totals");
+        check(text.contains("Student One (stu1): 1"), "the report text lists the students");
+        check(text.endsWith("\n"), "the report text ends with a line break");
+
+        Path file = newDataFile();
+        Files.writeString(file, text, StandardCharsets.UTF_8);
+        check(Files.readString(file, StandardCharsets.UTF_8).equals(text),
+                "the report text can be written to and read from a file");
+
+        String printed = captureOutput(() -> App.printUsageReport(accounts, reservations));
+        check(printed.equals(text), "the printed report matches the report text");
     }
 
     private static void testSeatMap() throws Exception {

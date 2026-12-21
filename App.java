@@ -1,4 +1,6 @@
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -202,8 +204,9 @@ public class App {
             System.out.println("6. Manage student accounts");
             System.out.println("7. Cancel any seat reservation");
             System.out.println("8. View usage report");
-            System.out.println("9. Change password");
-            System.out.println("10. Log out");
+            System.out.println("9. Save usage report to a file");
+            System.out.println("10. Change password");
+            System.out.println("11. Log out");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
@@ -231,14 +234,35 @@ public class App {
                     showUsageReport();
                     break;
                 case "9":
-                    changePassword(admin);
+                    saveUsageReport();
                     break;
                 case "10":
+                    changePassword(admin);
+                    break;
+                case "11":
                     loggedIn = false;
                     break;
                 default:
-                    System.out.println("Please choose a number from 1 to 10.");
+                    System.out.println("Please choose a number from 1 to 11.");
             }
+        }
+    }
+
+    private void saveUsageReport() throws IOException {
+        String fileName = readLine("File name (press Enter for reports/usage-report.txt): ");
+        if (fileName.isEmpty()) {
+            fileName = "reports/usage-report.txt";
+        }
+        Path target = Path.of(fileName);
+        try {
+            if (target.getParent() != null) {
+                Files.createDirectories(target.getParent());
+            }
+            Files.writeString(target, usageReportText(accounts, reservations),
+                    StandardCharsets.UTF_8);
+            System.out.println("Usage report saved to " + target + ".");
+        } catch (IOException exception) {
+            System.out.println("The report could not be saved: " + exception.getMessage());
         }
     }
 
@@ -672,6 +696,11 @@ public class App {
     }
 
     static void printUsageReport(AccountService accounts, ReservationService reservations) {
+        System.out.print(usageReportText(accounts, reservations));
+    }
+
+    static String usageReportText(AccountService accounts, ReservationService reservations) {
+        StringBuilder text = new StringBuilder();
         int totalSeats = 0;
         int reservedSeats = 0;
         Lab busiestLab = null;
@@ -679,24 +708,27 @@ public class App {
             int reserved = reservations.getReservedSeatCount(lab.getId());
             totalSeats += lab.getSeatCount();
             reservedSeats += reserved;
-            System.out.println(lab.getName() + " (" + lab.getId() + "): " + reserved + " of "
-                    + lab.getSeatCount() + " seats reserved" + percent(reserved,
-                    lab.getSeatCount()) + ", " + (lab.getSeatCount() - reserved) + " available.");
+            text.append(lab.getName()).append(" (").append(lab.getId()).append("): ")
+                    .append(reserved).append(" of ").append(lab.getSeatCount())
+                    .append(" seats reserved").append(percent(reserved, lab.getSeatCount()))
+                    .append(", ").append(lab.getSeatCount() - reserved)
+                    .append(" available.\n");
             if (busiestLab == null
                     || reserved > reservations.getReservedSeatCount(busiestLab.getId())) {
                 busiestLab = lab;
             }
         }
-        System.out.println();
-        System.out.println("Labs: " + reservations.getLabs().size());
-        System.out.println("Total seats: " + totalSeats);
-        System.out.println("Reserved seats: " + reservedSeats + percent(reservedSeats, totalSeats));
-        System.out.println("Available seats: " + (totalSeats - reservedSeats));
+        text.append('\n');
+        text.append("Labs: ").append(reservations.getLabs().size()).append('\n');
+        text.append("Total seats: ").append(totalSeats).append('\n');
+        text.append("Reserved seats: ").append(reservedSeats)
+                .append(percent(reservedSeats, totalSeats)).append('\n');
+        text.append("Available seats: ").append(totalSeats - reservedSeats).append('\n');
         if (reservedSeats == 0) {
-            System.out.println("No seats are reserved yet.");
+            text.append("No seats are reserved yet.\n");
         } else {
-            System.out.println("Busiest lab: " + busiestLab.getName() + " (" + busiestLab.getId()
-                    + ").");
+            text.append("Busiest lab: ").append(busiestLab.getName()).append(" (")
+                    .append(busiestLab.getId()).append(").\n");
         }
         int activeStudents = 0;
         int inactiveStudents = 0;
@@ -709,16 +741,17 @@ public class App {
                 }
             }
         }
-        System.out.println("Student accounts: " + activeStudents + " active, " + inactiveStudents
-                + " inactive");
-        System.out.println("Student reservations:");
+        text.append("Student accounts: ").append(activeStudents).append(" active, ")
+                .append(inactiveStudents).append(" inactive\n");
+        text.append("Student reservations:\n");
         for (User user : accounts.getUsers()) {
             if (user instanceof Student) {
-                System.out.println(user.getName() + " (" + user.getId() + ")"
-                        + (user.isActive() ? "" : " [inactive]") + ": "
-                        + reservations.getReservationCount(user.getId()));
+                text.append(user.getName()).append(" (").append(user.getId()).append(")")
+                        .append(user.isActive() ? "" : " [inactive]").append(": ")
+                        .append(reservations.getReservationCount(user.getId())).append('\n');
             }
         }
+        return text.toString();
     }
 
     private static String percent(int reserved, int totalSeats) {

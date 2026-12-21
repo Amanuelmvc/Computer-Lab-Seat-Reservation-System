@@ -38,6 +38,7 @@ This Java console program helps students reserve seats in a computer lab. Studen
 - Show each student their own reservations, with the time of every reservation
 - Let students cancel a reservation straight from their reservation list
 - View a usage report for each lab and for all labs together, with occupancy percentages, the busiest lab, and account totals
+- Let administrators save the usage report to a text file
 - Save accounts and reservations in a local data file so they are still there after closing
 
 ## Run the Program
