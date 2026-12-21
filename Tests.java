@@ -45,6 +45,8 @@ public class Tests {
         run("reservation lookups ignore ID letter case", Tests::testReservationLookupsIgnoreIdCase);
         run("an administrator can list the reservations of a student",
                 Tests::testFindReservationsForStudent);
+        run("a reservation can be cancelled straight from the list",
+                Tests::testCancelFromReservationList);
         run("a refused reservation says why", Tests::testReservationBlocker);
         run("the first free seat can be suggested", Tests::testFirstAvailableSeat);
         run("lab input is still validated", Tests::testLabValidation);
@@ -713,6 +715,25 @@ public class Tests {
                 "an unknown student has no reservations");
         check(reservations.findReservationsFor(null).isEmpty(),
                 "a null ID has no reservations");
+    }
+
+    private static void testCancelFromReservationList() {
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+        reservations.addLab("Second Lab", 5);
+        reservations.reserveSeat("L1", 3, "stu1");
+        reservations.reserveSeat("L2", 1, "stu1");
+
+        List<ReservationService.ReservationView> listed =
+                reservations.findReservationsFor("stu1");
+        ReservationService.ReservationView chosen = listed.get(1);
+        check(reservations.cancelReservation(chosen.labId(), chosen.seatNumber(), "stu1"),
+                "the chosen entry can be cancelled by lab and seat");
+        check(reservations.getReservationCount("stu1") == 1, "the other reservation stays");
+        check(reservations.findReservationsFor("stu1").size() == 1,
+                "the list shrinks to the remaining reservation");
+        check(!reservations.cancelReservation("L2", 1, "stu1"),
+                "the cancelled entry cannot be cancelled twice");
     }
 
     private static void run(String name, TestCase test) {

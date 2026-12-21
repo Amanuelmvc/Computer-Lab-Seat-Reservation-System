@@ -128,7 +128,8 @@ public class App {
             System.out.println("5. Cancel a reservation");
             System.out.println("6. My reservations");
             System.out.println("7. Change password");
-            System.out.println("8. Log out");
+            System.out.println("8. Cancel from my reservations");
+            System.out.println("9. Log out");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
@@ -153,11 +154,39 @@ public class App {
                     changePassword(student);
                     break;
                 case "8":
+                    cancelFromMyReservations(student);
+                    break;
+                case "9":
                     loggedIn = false;
                     break;
                 default:
-                    System.out.println("Please choose a number from 1 to 8.");
+                    System.out.println("Please choose a number from 1 to 9.");
             }
+        }
+    }
+
+    private void cancelFromMyReservations(Student student) throws IOException {
+        List<ReservationService.ReservationView> myReservations =
+                reservations.findReservationsFor(student.getId());
+        if (myReservations.isEmpty()) {
+            System.out.println("You have no reservation.");
+            return;
+        }
+        for (int index = 0; index < myReservations.size(); index++) {
+            System.out.println((index + 1) + ". " + myReservations.get(index).describe());
+        }
+        int choice = readInteger("Number to cancel (1-" + myReservations.size()
+                + ", 0 to keep all): ");
+        if (choice < 1 || choice > myReservations.size()) {
+            System.out.println("Nothing was cancelled.");
+            return;
+        }
+        ReservationService.ReservationView chosen = myReservations.get(choice - 1);
+        if (reservations.cancelReservation(chosen.labId(), chosen.seatNumber(), student.getId())) {
+            saveData();
+            System.out.println("Reservation cancelled.");
+        } else {
+            System.out.println("That reservation could not be cancelled.");
         }
     }
 
