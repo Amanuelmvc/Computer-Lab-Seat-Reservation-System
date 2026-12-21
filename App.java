@@ -524,7 +524,8 @@ public class App {
             System.out.println("3. Reactivate a student");
             System.out.println("4. Reset a student password");
             System.out.println("5. Search students");
-            System.out.println("6. Back");
+            System.out.println("6. View a student's reservations");
+            System.out.println("7. Back");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
@@ -543,11 +544,32 @@ public class App {
                     searchStudents();
                     break;
                 case "6":
+                    showStudentReservations();
+                    break;
+                case "7":
                     managing = false;
                     break;
                 default:
-                    System.out.println("Please choose a number from 1 to 6.");
+                    System.out.println("Please choose a number from 1 to 7.");
             }
+        }
+    }
+
+    private void showStudentReservations() {
+        User user = accounts.findById(readLine("Student ID: "));
+        if (!(user instanceof Student student)) {
+            System.out.println("That student was not found.");
+            return;
+        }
+        List<ReservationService.ReservationView> found =
+                reservations.findReservationsFor(student.getId());
+        if (found.isEmpty()) {
+            System.out.println(student.getName() + " has no reservation.");
+            return;
+        }
+        System.out.println(student.getName() + " (" + student.getId() + "):");
+        for (ReservationService.ReservationView view : found) {
+            System.out.println("  " + view.describe());
         }
     }
 

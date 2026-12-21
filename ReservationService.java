@@ -180,6 +180,30 @@ public class ReservationService {
         return cancelled;
     }
 
+    public record ReservationView(String labId, String labName, int seatNumber,
+            String reservedAt) {
+        public String describe() {
+            return labName + " (" + labId + "), seat " + seatNumber
+                    + (reservedAt == null ? "" : ", reserved " + reservedAt.replace('T', ' '));
+        }
+    }
+
+    public List<ReservationView> findReservationsFor(String studentId) {
+        List<ReservationView> views = new ArrayList<>();
+        if (studentId == null) {
+            return views;
+        }
+        for (Lab lab : labs) {
+            for (Seat seat : lab.getSeats()) {
+                if (seat.isReserved() && seat.getStudentId().equalsIgnoreCase(studentId)) {
+                    views.add(new ReservationView(lab.getId(), lab.getName(), seat.getNumber(),
+                            seat.getReservedAt()));
+                }
+            }
+        }
+        return views;
+    }
+
     public int getReservedSeatCount() {
         int reserved = 0;
         for (Lab lab : labs) {

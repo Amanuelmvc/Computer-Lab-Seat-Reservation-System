@@ -43,6 +43,8 @@ public class Tests {
         run("reservation rules still work", Tests::testReservationRules);
         run("a student can hold three reservations", Tests::testReservationLimit);
         run("reservation lookups ignore ID letter case", Tests::testReservationLookupsIgnoreIdCase);
+        run("an administrator can list the reservations of a student",
+                Tests::testFindReservationsForStudent);
         run("a refused reservation says why", Tests::testReservationBlocker);
         run("the first free seat can be suggested", Tests::testFirstAvailableSeat);
         run("lab input is still validated", Tests::testLabValidation);
@@ -687,6 +689,30 @@ public class Tests {
         check(accounts.searchStudents("admin").isEmpty(), "administrators are not searched");
         check(accounts.searchStudents("   ").isEmpty(), "a blank query finds nobody");
         check(accounts.searchStudents("nobody").isEmpty(), "an unknown query finds nobody");
+    }
+
+    private static void testFindReservationsForStudent() {
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+        reservations.addLab("Second Lab", 5);
+        reservations.reserveSeat("L1", 3, "stu1");
+        reservations.reserveSeat("L2", 1, "stu1");
+        reservations.reserveSeat("L1", 7, "stu2");
+
+        List<ReservationService.ReservationView> own = reservations.findReservationsFor("STU1");
+        check(own.size() == 2, "both reservations of the student are found");
+        check(own.get(0).labId().equals("L1") && own.get(0).seatNumber() == 3,
+                "the lab and seat are reported");
+        check(own.get(0).describe().contains("Main Lab (L1), seat 3"),
+                "the description names the lab and seat");
+        check(own.get(1).describe().contains("Second Lab (L2), seat 1"),
+                "reservations in other labs are described");
+        check(own.get(0).describe().contains("reserved "),
+                "the reservation time is part of the description");
+        check(reservations.findReservationsFor("stu9").isEmpty(),
+                "an unknown student has no reservations");
+        check(reservations.findReservationsFor(null).isEmpty(),
+                "a null ID has no reservations");
     }
 
     private static void run(String name, TestCase test) {
