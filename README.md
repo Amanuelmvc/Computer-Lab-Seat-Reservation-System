@@ -46,7 +46,7 @@ This Java console program helps students reserve seats in a computer lab. Studen
 Install JDK 17 or newer. Open a terminal in this folder and run:
 
 ```text
-javac -d out Admin.java AccountService.java App.java DataStore.java Lab.java LoginResult.java PasswordHasher.java ReservationService.java Seat.java Student.java User.java
+javac -d out *.java
 java -cp out App
 ```
 
@@ -54,12 +54,18 @@ The program creates `data/computer-lab-data.txt` the first time it saves informa
 
 ## Run the Tests
 
-Compile the test class with the other files and run it. It prints one line per test and exits with a non-zero status if a test fails. The suite covers accounts, reservations, lab management, the data file formats and the printed reports, so a failing feature is caught before it is committed.
+The same compile command builds the test suite together with the program. Running `Tests` prints one line per check and exits with a non-zero status if a check fails. The suite covers accounts, reservations, lab management, the data file formats and the printed reports, so a failing feature is caught before it is committed.
 
 ```text
-javac -d out Admin.java AccountService.java App.java DataStore.java Lab.java LoginResult.java PasswordHasher.java ReservationService.java Seat.java Student.java Tests.java User.java
 java -cp out Tests
 ```
+
+## How It Works
+
+1. The first start asks for one administrator account, then shows the main menu.
+2. Students register from the main menu and log in with their ID and password. Inside the student menu they can view labs, open a seat map, reserve a seat (pressing Enter picks the first free seat), change or cancel a reservation, and change their password.
+3. The administrator manages labs (add, rename, resize, remove), student accounts (register, search, deactivate, reactivate, reset password) and any reservation, and can view or export the usage report.
+4. Every change is written to `data/computer-lab-data.txt` immediately, so nothing is lost when the program closes.
 
 ## Account Status and Data Files
 
