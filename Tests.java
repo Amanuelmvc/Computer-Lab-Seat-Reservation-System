@@ -38,6 +38,7 @@ public class Tests {
         run("reservation lookups ignore ID letter case", Tests::testReservationLookupsIgnoreIdCase);
         run("lab input is still validated", Tests::testLabValidation);
         run("administrators can rename and remove labs", Tests::testLabManagement);
+        run("seats can be added to an existing lab", Tests::testAddSeatsToLab);
         run("the seat map shows every seat and its owner", Tests::testSeatMap);
         run("the usage report shows occupancy and account totals", Tests::testUsageReport);
 
@@ -486,6 +487,32 @@ public class Tests {
         check("Physics Lab".equals(reloaded.findLab("L1").getName()),
                 "the renamed lab is saved");
         check(reloaded.findLab("L2") == null, "the removed lab stays removed");
+    }
+
+    private static void testAddSeatsToLab() throws Exception {
+        AccountService accounts = new AccountService();
+        ReservationService reservations = new ReservationService();
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        reservations.addLab("Main Lab", 10);
+        reservations.reserveSeat("L1", 2, "stu1");
+
+        Lab lab = reservations.addSeats("L1", 5);
+        check(lab.getSeatCount() == 15, "the lab reports fifteen seats");
+        check(lab.getSeats().get(14).getNumber() == 15, "the new seats continue the numbering");
+        check(!lab.getSeats().get(14).isReserved(), "the new seats are free");
+        check(lab.getSeats().get(1).isReserved(), "existing reservations survive");
+        check(reservations.getReservedSeatCount("L1") == 1, "the reserved seat is still counted");
+
+        expectInvalid(() -> reservations.addSeats("L1", 0), "adding zero seats");
+        expectInvalid(() -> reservations.addSeats("L1", 86), "growing the lab past 100 seats");
+        expectInvalid(() -> reservations.addSeats("L9", 5), "an unknown lab");
+
+        Path file = newDataFile();
+        new DataStore(file).save(accounts, reservations);
+        ReservationService reloaded = new ReservationService();
+        new DataStore(file).load(new AccountService(), reloaded);
+        check(reloaded.findLab("L1").getSeatCount() == 15, "the larger lab is saved");
+        check(reloaded.getReservedSeatCount("L1") == 1, "the booking still points at seat 2");
     }
 
     private static void testLabValidation() {

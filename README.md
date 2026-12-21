@@ -26,7 +26,7 @@ This Java console program helps students reserve seats in a computer lab. Studen
 - View labs and their seats, reserve up to three seats at a time, change a reservation, or cancel one
 - Match account IDs regardless of letter case when reserving, changing, or cancelling seats
 - Show the seats of a lab as a compact map with reserved seats and their owners listed
-- Let administrators add labs with 1 to 100 seats each
+- Let administrators add labs with 1 to 100 seats each, or add seats to a lab they already have
 - Let administrators rename a lab or remove a lab that has no reservations
 - Let administrators register students, list accounts, and cancel any reservation
 - Let administrators deactivate a student account, reactivate it, or reset its password

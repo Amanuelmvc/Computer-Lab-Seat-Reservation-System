@@ -282,7 +282,8 @@ public class App {
             System.out.println("2. Add a lab");
             System.out.println("3. Rename a lab");
             System.out.println("4. Remove a lab");
-            System.out.println("5. Back");
+            System.out.println("5. Add seats to a lab");
+            System.out.println("6. Back");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
@@ -298,11 +299,30 @@ public class App {
                     removeLab();
                     break;
                 case "5":
+                    addSeatsToLab();
+                    break;
+                case "6":
                     managing = false;
                     break;
                 default:
-                    System.out.println("Please choose a number from 1 to 5.");
+                    System.out.println("Please choose a number from 1 to 6.");
             }
+        }
+    }
+
+    private void addSeatsToLab() throws IOException {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        int count = readInteger("How many seats to add: ");
+        try {
+            Lab updated = reservations.addSeats(lab.getId(), count);
+            saveData();
+            System.out.println("Lab " + updated.getId() + " now has "
+                    + updated.getSeatCount() + " seats.");
+        } catch (IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
         }
     }
 

@@ -35,6 +35,13 @@ public class Lab {
         return Collections.unmodifiableList(seats);
     }
 
+    void addSeats(int count) {
+        int next = seats.size() + 1;
+        for (int index = 0; index < count; index++) {
+            seats.add(new Seat(next + index));
+        }
+    }
+
     Seat findSeat(int seatNumber) {
         if (seatNumber < 1 || seatNumber > seats.size()) {
             return null;

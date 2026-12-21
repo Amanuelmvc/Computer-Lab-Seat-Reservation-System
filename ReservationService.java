@@ -63,6 +63,19 @@ public class ReservationService {
         return true;
     }
 
+    public Lab addSeats(String labId, int count) {
+        Lab lab = findLab(labId);
+        if (lab == null) {
+            throw new IllegalArgumentException("That lab was not found.");
+        }
+        if (count < 1 || lab.getSeatCount() + count > MAX_SEATS_PER_LAB) {
+            throw new IllegalArgumentException("A lab can hold 1 to " + MAX_SEATS_PER_LAB
+                    + " seats in total.");
+        }
+        lab.addSeats(count);
+        return lab;
+    }
+
     public boolean reserveSeat(String labId, int seatNumber, String studentId) {
         Seat seat = findSeat(labId, seatNumber);
         return seat != null && studentId != null
