@@ -36,6 +36,7 @@ public class Tests {
         run("reservation rules still work", Tests::testReservationRules);
         run("a student can hold three reservations", Tests::testReservationLimit);
         run("reservation lookups ignore ID letter case", Tests::testReservationLookupsIgnoreIdCase);
+        run("a refused reservation says why", Tests::testReservationBlocker);
         run("lab input is still validated", Tests::testLabValidation);
         run("administrators can rename and remove labs", Tests::testLabManagement);
         run("seats can be added to an existing lab", Tests::testAddSeatsToLab);
@@ -439,6 +440,30 @@ public class Tests {
         check(reservations.cancelReservation("L1", 6, "stu1"),
                 "the reservation can be cancelled with another letter case");
         check(reservations.getReservedSeatCount("L1") == 2, "the other reservations stay");
+    }
+
+    private static void testReservationBlocker() {
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+
+        check(reservations.reservationBlocker("L9", 1, "stu1").contains("not found"),
+                "an unknown lab is explained");
+        check(reservations.reservationBlocker("L1", 11, "stu1").contains("1 to 10"),
+                "an out-of-range seat is explained");
+        check(reservations.reservationBlocker("L1", 0, "stu1").contains("1 to 10"),
+                "seat zero is explained");
+        check(reservations.reservationBlocker("L1", 2, "  ") != null,
+                "a blank student ID is explained");
+
+        reservations.reserveSeat("L1", 1, "stu1");
+        reservations.reserveSeat("L1", 2, "stu1");
+        reservations.reserveSeat("L1", 3, "stu1");
+        check(reservations.reservationBlocker("L1", 4, "stu1").contains("maximum of 3"),
+                "the reservation limit is explained");
+        check(reservations.reservationBlocker("L1", 1, "stu2").contains("already reserved"),
+                "a taken seat is explained");
+        check(reservations.reservationBlocker("L1", 4, "stu2") == null,
+                "a possible reservation has no reason");
     }
 
     private static String captureOutput(Runnable action) {

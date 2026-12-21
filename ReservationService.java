@@ -91,6 +91,27 @@ public class ReservationService {
         return true;
     }
 
+    public String reservationBlocker(String labId, int seatNumber, String studentId) {
+        Lab lab = findLab(labId);
+        if (lab == null) {
+            return "That lab was not found.";
+        }
+        if (seatNumber < 1 || seatNumber > lab.getSeatCount()) {
+            return "Seat numbers go from 1 to " + lab.getSeatCount() + ".";
+        }
+        if (studentId == null || studentId.trim().isEmpty()) {
+            return "Enter a student ID.";
+        }
+        if (getReservationCount(studentId) >= MAX_RESERVATIONS_PER_STUDENT) {
+            return "You already hold the maximum of " + MAX_RESERVATIONS_PER_STUDENT
+                    + " reservations.";
+        }
+        if (lab.findSeat(seatNumber).isReserved()) {
+            return "That seat is already reserved.";
+        }
+        return null;
+    }
+
     public boolean reserveSeat(String labId, int seatNumber, String studentId) {
         Seat seat = findSeat(labId, seatNumber);
         return seat != null && studentId != null
