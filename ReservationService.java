@@ -112,6 +112,19 @@ public class ReservationService {
         return null;
     }
 
+    public int findFirstAvailableSeat(String labId) {
+        Lab lab = findLab(labId);
+        if (lab == null) {
+            return 0;
+        }
+        for (Seat seat : lab.getSeats()) {
+            if (!seat.isReserved()) {
+                return seat.getNumber();
+            }
+        }
+        return 0;
+    }
+
     public boolean reserveSeat(String labId, int seatNumber, String studentId) {
         Seat seat = findSeat(labId, seatNumber);
         return seat != null && studentId != null

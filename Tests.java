@@ -43,6 +43,7 @@ public class Tests {
         run("a student can hold three reservations", Tests::testReservationLimit);
         run("reservation lookups ignore ID letter case", Tests::testReservationLookupsIgnoreIdCase);
         run("a refused reservation says why", Tests::testReservationBlocker);
+        run("the first free seat can be suggested", Tests::testFirstAvailableSeat);
         run("lab input is still validated", Tests::testLabValidation);
         run("administrators can rename and remove labs", Tests::testLabManagement);
         run("seats can be added to an existing lab", Tests::testAddSeatsToLab);
@@ -540,6 +541,21 @@ public class Tests {
                 "a taken seat is explained");
         check(reservations.reservationBlocker("L1", 4, "stu2") == null,
                 "a possible reservation has no reason");
+    }
+
+    private static void testFirstAvailableSeat() {
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+
+        check(reservations.findFirstAvailableSeat("L1") == 1, "the first seat is suggested first");
+        reservations.reserveSeat("L1", 1, "stu1");
+        reservations.reserveSeat("L1", 2, "stu2");
+        check(reservations.findFirstAvailableSeat("L1") == 3, "reserved seats are skipped");
+        check(reservations.findFirstAvailableSeat("L9") == 0, "an unknown lab has no suggestion");
+        for (int number = 3; number <= 10; number++) {
+            reservations.loadReservation("L1", number, "stu" + number);
+        }
+        check(reservations.findFirstAvailableSeat("L1") == 0, "a full lab has no suggestion");
     }
 
     private static String captureOutput(Runnable action) {

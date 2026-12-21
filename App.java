@@ -388,13 +388,36 @@ public class App {
         if (lab == null) {
             return;
         }
-        int seatNumber = readSeatNumber(lab, "Seat number");
+        int seatNumber = readSeatNumberForReservation(lab);
+        if (seatNumber == 0) {
+            return;
+        }
         if (reservations.reserveSeat(lab.getId(), seatNumber, student.getId())) {
             saveData();
             System.out.println("Seat reserved.");
         } else {
             System.out.println(reservations.reservationBlocker(lab.getId(), seatNumber,
                     student.getId()));
+        }
+    }
+
+    private int readSeatNumberForReservation(Lab lab) {
+        String input = readLine("Seat number (1-" + lab.getSeatCount()
+                + "), or press Enter for the first free seat: ");
+        if (input.isEmpty()) {
+            int suggested = reservations.findFirstAvailableSeat(lab.getId());
+            if (suggested == 0) {
+                System.out.println("Every seat in " + lab.getName() + " is reserved.");
+                return 0;
+            }
+            System.out.println("Suggesting seat " + suggested + ".");
+            return suggested;
+        }
+        try {
+            return Integer.parseInt(input);
+        } catch (NumberFormatException exception) {
+            System.out.println("Please enter a whole number.");
+            return 0;
         }
     }
 
