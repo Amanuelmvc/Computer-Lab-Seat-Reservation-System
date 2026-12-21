@@ -27,7 +27,7 @@ public class Seat {
     }
 
     boolean cancelReservation(String studentId) {
-        if (!isReserved() || !this.studentId.equals(studentId)) {
+        if (!isReserved() || !this.studentId.equalsIgnoreCase(studentId)) {
             return false;
         }
         this.studentId = null;

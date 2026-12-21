@@ -35,6 +35,7 @@ public class Tests {
         run("a booking without a known student is rejected", Tests::testUnknownBookingOwnerRejected);
         run("reservation rules still work", Tests::testReservationRules);
         run("a student can hold three reservations", Tests::testReservationLimit);
+        run("reservation lookups ignore ID letter case", Tests::testReservationLookupsIgnoreIdCase);
         run("lab input is still validated", Tests::testLabValidation);
         run("administrators can rename and remove labs", Tests::testLabManagement);
         run("the seat map shows every seat and its owner", Tests::testSeatMap);
@@ -418,6 +419,24 @@ public class Tests {
         check(big.contains(" 25 [ ]"), "the last seat is shown");
         check(big.contains("All 25 seats are available."), "an empty lab is summarised");
         check(big.lines().count() == 6, "twenty-five seats wrap onto three rows");
+    }
+
+    private static void testReservationLookupsIgnoreIdCase() {
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+
+        check(reservations.reserveSeat("L1", 3, "STU1"), "the seat is reserved");
+        check(reservations.getReservationCount("stu1") == 1,
+                "the count matches another letter case");
+        reservations.reserveSeat("L1", 4, "STU1");
+        reservations.reserveSeat("L1", 5, "STU1");
+        expectInvalid(() -> reservations.loadReservation("L1", 6, "stu1"),
+                "a fourth booking in another letter case");
+        check(reservations.changeReservation("L1", 3, "L1", 6, "stu1"),
+                "the reservation can be changed with another letter case");
+        check(reservations.cancelReservation("L1", 6, "stu1"),
+                "the reservation can be cancelled with another letter case");
+        check(reservations.getReservedSeatCount("L1") == 2, "the other reservations stay");
     }
 
     private static String captureOutput(Runnable action) {

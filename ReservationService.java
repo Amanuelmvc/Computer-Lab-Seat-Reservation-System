@@ -78,9 +78,9 @@ public class ReservationService {
             return false;
         }
         if (currentSeat == newSeat) {
-            return studentId.equals(currentSeat.getStudentId());
+            return studentId.equalsIgnoreCase(currentSeat.getStudentId());
         }
-        if (!studentId.equals(currentSeat.getStudentId()) || newSeat.isReserved()
+        if (!studentId.equalsIgnoreCase(currentSeat.getStudentId()) || newSeat.isReserved()
                 || !newSeat.reserve(studentId)) {
             return false;
         }
@@ -147,7 +147,7 @@ public class ReservationService {
         int count = 0;
         for (Lab lab : labs) {
             for (Seat seat : lab.getSeats()) {
-                if (studentId.equals(seat.getStudentId())) {
+                if (studentId.equalsIgnoreCase(seat.getStudentId())) {
                     count++;
                 }
             }

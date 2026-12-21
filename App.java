@@ -413,7 +413,7 @@ public class App {
         boolean found = false;
         for (Lab lab : reservations.getLabs()) {
             for (Seat seat : lab.getSeats()) {
-                if (student.getId().equals(seat.getStudentId())) {
+                if (seat.isReserved() && student.getId().equalsIgnoreCase(seat.getStudentId())) {
                     System.out.println(lab.getName() + " (" + lab.getId() + "), seat "
                             + seat.getNumber());
                     found = true;
