@@ -26,6 +26,7 @@ public class Tests {
         run("an administrator can reset a student password", Tests::testResetPassword);
         run("a user can change their own password", Tests::testChangePassword);
         run("new passwords need letters and digits", Tests::testPasswordNeedsLettersAndDigits);
+        run("very long IDs and names are rejected", Tests::testLengthCaps);
         run("the administrator can change their own password",
                 Tests::testAdministratorChangesOwnPassword);
         run("student accounts can be searched", Tests::testSearchStudents);
@@ -807,6 +808,32 @@ public class Tests {
         accounts.changePassword("stu1", password("pass123"), password("next123"));
         check(accounts.authenticate("stu1", password("next123")) != null,
                 "a password with letters and digits is accepted");
+    }
+
+    private static void testLengthCaps() throws Exception {
+        AccountService accounts = new AccountService();
+
+        expectInvalid(() -> accounts.registerStudent("S".repeat(33), "Student One",
+                password("pass123")), "an ID that is too long");
+        expectInvalid(() -> accounts.registerStudent("stu1", "N".repeat(61),
+                password("pass123")), "a name that is too long");
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        check(accounts.findById("stu1") != null, "normal-length accounts still work");
+
+        ReservationService reservations = new ReservationService();
+        expectInvalid(() -> reservations.addLab("L".repeat(61), 5),
+                "a lab name that is too long");
+        reservations.addLab("A".repeat(60), 5);
+        check(reservations.getLabs().size() == 1, "a sixty-character lab name is accepted");
+
+        Path file = newDataFile();
+        String studentHash = PasswordHasher.hash(password("pass123"));
+        Files.write(file, List.of(
+                "VERSION\t4",
+                "USER\tSTUDENT\t" + encode("S".repeat(33)) + "\t" + encode("Student One")
+                        + "\t" + studentHash + "\tACTIVE",
+                "LAB\tL1\t" + encode("Main Lab") + "\t10"), StandardCharsets.UTF_8);
+        expectInvalidData(file, "an account ID that is too long");
     }
 
     private static void run(String name, TestCase test) {

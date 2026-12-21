@@ -286,5 +286,8 @@ public class ReservationService {
         if (name == null || name.trim().isEmpty()) {
             throw new IllegalArgumentException("Enter a lab name.");
         }
+        if (name.trim().length() > 60) {
+            throw new IllegalArgumentException("Use at most 60 characters for the lab name.");
+        }
     }
 }

@@ -159,7 +159,8 @@ public class AccountService {
     }
 
     void loadUser(String role, String id, String name, String credentialHash, boolean active) {
-        if (id == null || id.trim().isEmpty() || name == null || name.trim().isEmpty()
+        if (id == null || id.trim().isEmpty() || id.trim().length() > 32
+                || name == null || name.trim().isEmpty() || name.trim().length() > 60
                 || !PasswordHasher.isValidHash(credentialHash) || findById(id) != null) {
             throw new IllegalArgumentException("Invalid or duplicate account.");
         }
@@ -195,6 +196,12 @@ public class AccountService {
                 || password == null || password.length < 6) {
             throw new IllegalArgumentException(
                     "ID and name are required; password must be at least 6 characters.");
+        }
+        if (id.trim().length() > 32) {
+            throw new IllegalArgumentException("Use at most 32 characters for the ID.");
+        }
+        if (name.trim().length() > 60) {
+            throw new IllegalArgumentException("Use at most 60 characters for the name.");
         }
         if (!usesLettersAndDigits(password)) {
             throw new IllegalArgumentException(
