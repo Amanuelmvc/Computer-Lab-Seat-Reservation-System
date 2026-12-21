@@ -79,6 +79,10 @@ public class AccountService {
                 throw new IllegalArgumentException(
                         "The password must be at least 6 characters.");
             }
+            if (!usesLettersAndDigits(newPassword)) {
+                throw new IllegalArgumentException(
+                        "The password must contain letters and digits.");
+            }
             student.setCredentialHash(PasswordHasher.hash(newPassword));
         } finally {
             clear(newPassword);
@@ -101,6 +105,10 @@ public class AccountService {
             if (newPassword.length < 6) {
                 throw new IllegalArgumentException(
                         "The new password must be at least 6 characters.");
+            }
+            if (!usesLettersAndDigits(newPassword)) {
+                throw new IllegalArgumentException(
+                        "The new password must contain letters and digits.");
             }
             user.setCredentialHash(PasswordHasher.hash(newPassword));
         } finally {
@@ -188,9 +196,27 @@ public class AccountService {
             throw new IllegalArgumentException(
                     "ID and name are required; password must be at least 6 characters.");
         }
+        if (!usesLettersAndDigits(password)) {
+            throw new IllegalArgumentException(
+                    "The password must contain letters and digits.");
+        }
         if (findById(id) != null) {
             throw new IllegalArgumentException("That ID is already in use.");
         }
+    }
+
+    private boolean usesLettersAndDigits(char[] password) {
+        boolean letter = false;
+        boolean digit = false;
+        for (char character : password) {
+            if (Character.isLetter(character)) {
+                letter = true;
+            }
+            if (Character.isDigit(character)) {
+                digit = true;
+            }
+        }
+        return letter && digit;
     }
 
     private void clear(char[] password) {

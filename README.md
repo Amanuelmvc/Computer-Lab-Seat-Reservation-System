@@ -50,7 +50,7 @@ javac -d out Admin.java AccountService.java App.java DataStore.java Lab.java Log
 java -cp out App
 ```
 
-The program creates `data/computer-lab-data.txt` the first time it saves information. Before every save the previous data file is copied to `data/computer-lab-data.txt.bak`, so the last working state is kept if a save or an edit goes wrong. Passwords are stored as salted hashes, not as plain text. Passwords are visible while typed in the terminal.
+The program creates `data/computer-lab-data.txt` the first time it saves information. Before every save the previous data file is copied to `data/computer-lab-data.txt.bak`, so the last working state is kept if a save or an edit goes wrong. Passwords are stored as salted hashes, not as plain text, and every new password must be at least 6 characters long and contain both letters and digits. Passwords are visible while typed in the terminal.
 
 ## Run the Tests
 

@@ -25,6 +25,7 @@ public class Tests {
                 Tests::testAccountManagementRejectsUnknownAndAdmin);
         run("an administrator can reset a student password", Tests::testResetPassword);
         run("a user can change their own password", Tests::testChangePassword);
+        run("new passwords need letters and digits", Tests::testPasswordNeedsLettersAndDigits);
         run("the administrator can change their own password",
                 Tests::testAdministratorChangesOwnPassword);
         run("student accounts can be searched", Tests::testSearchStudents);
@@ -787,6 +788,25 @@ public class Tests {
                 "the list shrinks to the remaining reservation");
         check(!reservations.cancelReservation("L2", 1, "stu1"),
                 "the cancelled entry cannot be cancelled twice");
+    }
+
+    private static void testPasswordNeedsLettersAndDigits() {
+        AccountService accounts = new AccountService();
+
+        expectInvalid(() -> accounts.registerStudent("stu1", "Student One", password("abcdef")),
+                "a password without digits");
+        expectInvalid(() -> accounts.registerStudent("stu1", "Student One", password("123456")),
+                "a password without letters");
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+
+        expectInvalid(() -> accounts.resetPassword("stu1", password("98765432")),
+                "a reset password without letters");
+        expectInvalid(() -> accounts.changePassword("stu1", password("pass123"),
+                password("newpass")), "a new password without digits");
+
+        accounts.changePassword("stu1", password("pass123"), password("next123"));
+        check(accounts.authenticate("stu1", password("next123")) != null,
+                "a password with letters and digits is accepted");
     }
 
     private static void run(String name, TestCase test) {
