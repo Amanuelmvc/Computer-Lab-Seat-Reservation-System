@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
@@ -27,9 +28,14 @@ public class Tests {
         run("the administrator can change their own password",
                 Tests::testAdministratorChangesOwnPassword);
         run("saving and loading keeps the account status", Tests::testSaveAndLoadKeepsStatus);
+        run("reserving records the time", Tests::testReservationTimeIsRecorded);
+        run("saving and loading keeps the reservation time",
+                Tests::testSaveAndLoadKeepsReservationTime);
         run("a version 2 data file still loads", Tests::testVersionTwoFileLoads);
+        run("a version 3 data file still loads", Tests::testVersionThreeFileLoads);
         run("the original single-lab data file still loads", Tests::testLegacyFileLoads);
         run("an unsupported data file version is rejected", Tests::testUnsupportedVersionRejected);
+        run("a booking with an impossible time is rejected", Tests::testBadReservationTimeRejected);
         run("a corrupt account status is rejected", Tests::testCorruptStatusRejected);
         run("a duplicate account in a data file is rejected", Tests::testDuplicateAccountRejected);
         run("a booking without a known student is rejected", Tests::testUnknownBookingOwnerRejected);
@@ -210,7 +216,7 @@ public class Tests {
         new DataStore(file).save(accounts, reservations);
 
         List<String> saved = Files.readAllLines(file, StandardCharsets.UTF_8);
-        check("VERSION\t3".equals(saved.get(0)), "the file uses data version 3");
+        check("VERSION\t4".equals(saved.get(0)), "the file uses data version 4");
         check(saved.stream().anyMatch(line -> line.endsWith("\tINACTIVE")),
                 "the inactive status is written to the file");
 
@@ -221,10 +227,80 @@ public class Tests {
         check(!loadedAccounts.findById("stu2").isActive(), "the inactive account stays inactive");
         check(loadedAccounts.findById("stu1").isActive(), "the active account stays active");
         check(loadedReservations.getReservedSeatCount("L1") == 1, "the reservation is loaded");
+        check(loadedReservations.findLab("L1").getSeats().get(1).getReservedAt() != null,
+                "the reservation time is loaded");
         check(loadedAccounts.authenticate("stu1", password("pass123")) != null,
                 "the password survives the save");
         check(loadedAccounts.login("stu2", password("pass456")).getStatus()
                 == LoginResult.Status.INACTIVE_ACCOUNT, "the inactive account cannot log in");
+    }
+
+    private static void testReservationTimeIsRecorded() {
+        ReservationService reservations = new ReservationService();
+        reservations.addLab("Main Lab", 10);
+
+        reservations.reserveSeat("L1", 3, "stu1");
+        String recorded = reservations.findLab("L1").getSeats().get(2).getReservedAt();
+        check(recorded != null && !recorded.isEmpty(), "reserving records a time");
+        check(LocalDateTime.parse(recorded) != null, "the time is a valid date and time");
+
+        check(reservations.changeReservation("L1", 3, "L1", 4, "stu1"),
+                "the reservation moves");
+        check(reservations.findLab("L1").getSeats().get(2).getReservedAt() == null,
+                "the freed seat forgets its time");
+        check(reservations.findLab("L1").getSeats().get(3).getReservedAt() != null,
+                "the new seat has a fresh time");
+
+        reservations.cancelReservation("L1", 4, "stu1");
+        check(reservations.findLab("L1").getSeats().get(3).getReservedAt() == null,
+                "cancelling clears the time");
+    }
+
+    private static void testSaveAndLoadKeepsReservationTime() throws Exception {
+        Path file = newDataFile();
+        AccountService accounts = new AccountService();
+        ReservationService reservations = new ReservationService();
+        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        reservations.addLab("Main Lab", 10);
+        reservations.reserveSeat("L1", 2, "stu1");
+        String savedTime = reservations.findLab("L1").getSeats().get(1).getReservedAt();
+        new DataStore(file).save(accounts, reservations);
+
+        ReservationService reloaded = new ReservationService();
+        new DataStore(file).load(new AccountService(), reloaded);
+        check(savedTime.equals(reloaded.findLab("L1").getSeats().get(1).getReservedAt()),
+                "the reservation time survives the save");
+    }
+
+    private static void testVersionThreeFileLoads() throws Exception {
+        Path file = newDataFile();
+        String studentHash = PasswordHasher.hash(password("pass123"));
+        Files.write(file, List.of(
+                "VERSION\t3",
+                "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
+                        + studentHash + "\tACTIVE",
+                "LAB\tL1\t" + encode("Main Lab") + "\t10",
+                "BOOKING\tL1\t2\t" + encode("stu1")), StandardCharsets.UTF_8);
+
+        AccountService accounts = new AccountService();
+        ReservationService reservations = new ReservationService();
+        new DataStore(file).load(accounts, reservations);
+
+        check(reservations.getReservedSeatCount("L1") == 1, "the version 3 booking is loaded");
+        check(reservations.findLab("L1").getSeats().get(1).getReservedAt() == null,
+                "a version 3 booking has no recorded time");
+    }
+
+    private static void testBadReservationTimeRejected() throws Exception {
+        Path file = newDataFile();
+        String studentHash = PasswordHasher.hash(password("pass123"));
+        Files.write(file, List.of(
+                "VERSION\t4",
+                "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
+                        + studentHash + "\tACTIVE",
+                "LAB\tL1\t" + encode("Main Lab") + "\t10",
+                "BOOKING\tL1\t2\t" + encode("stu1") + "\tyesterday"), StandardCharsets.UTF_8);
+        expectInvalidData(file, "a booking with a made-up time");
     }
 
     private static void testVersionTwoFileLoads() throws Exception {
@@ -275,7 +351,7 @@ public class Tests {
 
     private static void testUnsupportedVersionRejected() throws Exception {
         Path file = newDataFile();
-        Files.writeString(file, "VERSION\t4\n", StandardCharsets.UTF_8);
+        Files.writeString(file, "VERSION\t5\n", StandardCharsets.UTF_8);
         expectInvalidData(file, "an unsupported data file version");
     }
 

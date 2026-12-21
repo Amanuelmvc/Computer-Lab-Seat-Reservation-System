@@ -459,7 +459,9 @@ public class App {
             for (Seat seat : lab.getSeats()) {
                 if (seat.isReserved() && student.getId().equalsIgnoreCase(seat.getStudentId())) {
                     System.out.println(lab.getName() + " (" + lab.getId() + "), seat "
-                            + seat.getNumber());
+                            + seat.getNumber()
+                            + (seat.getReservedAt() == null ? "" : ", reserved "
+                                    + seat.getReservedAt().replace('T', ' ')));
                     found = true;
                 }
             }

@@ -32,7 +32,7 @@ This Java console program helps students reserve seats in a computer lab. Studen
 - Let administrators register students, list accounts, and cancel any reservation
 - Let administrators deactivate a student account, reactivate it, or reset its password
 - Let students and administrators change their own password
-- Show each student their own reservations
+- Show each student their own reservations, with the time of every reservation
 - View a usage report for each lab and for all labs together, with occupancy percentages, the busiest lab, and account totals
 - Save accounts and reservations in a local data file so they are still there after closing
 
@@ -60,7 +60,7 @@ java -cp out Tests
 
 A student account is either active or inactive. An inactive student cannot sign in, and the reservations of a student are cancelled when the administrator deactivates the account. Only an administrator can reactivate it or reset its password. The password is always checked before the account status is reported, so a wrong password never reveals that an account exists or is inactive.
 
-The data file uses version 3. Files saved by earlier versions of the program (version 2, and the original single-lab format) are still loaded, and they are saved again in the current format the next time data is written. A file written by this version cannot be read by an older build of the program.
+The data file uses version 4, and every booking records the date and time it was reserved. Files saved by earlier versions of the program (versions 3 and 2, and the original single-lab format) are still loaded, and they are saved again in the current format the next time data is written. A file written by this version cannot be read by an older build of the program.
 
 ## Project Status
 

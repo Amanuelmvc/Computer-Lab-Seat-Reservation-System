@@ -9,7 +9,7 @@ import java.util.Base64;
 import java.util.List;
 
 public class DataStore {
-    private static final int CURRENT_VERSION = 3;
+    private static final int CURRENT_VERSION = 4;
     private final Path file;
 
     public DataStore(Path file) {
@@ -51,7 +51,8 @@ public class DataStore {
             for (Seat seat : lab.getSeats()) {
                 if (seat.isReserved()) {
                     lines.add("BOOKING\t" + lab.getId() + "\t" + seat.getNumber() + "\t"
-                            + encode(seat.getStudentId()));
+                            + encode(seat.getStudentId()) + "\t"
+                            + (seat.getReservedAt() == null ? "" : seat.getReservedAt()));
                 }
             }
         }
@@ -69,7 +70,7 @@ public class DataStore {
     }
 
     private int readVersion(String value, int lineNumber) throws IOException {
-        if (!"2".equals(value) && !"3".equals(value)) {
+        if (!"2".equals(value) && !"3".equals(value) && !"4".equals(value)) {
             throw invalidData(lineNumber);
         }
         return Integer.parseInt(value);
@@ -91,7 +92,8 @@ public class DataStore {
                 } else if (fields.length == 4 && "LAB".equals(fields[0])) {
                     reservations.loadLab(fields[1], decode(fields[2]),
                             Integer.parseInt(fields[3]));
-                } else if (fields.length == 4 && "BOOKING".equals(fields[0])) {
+                } else if (fields.length == bookingFieldCount(version)
+                        && "BOOKING".equals(fields[0])) {
                     bookings.add(new SavedBooking(fields, index + 1));
                 } else {
                     throw new IllegalArgumentException("Unknown saved data record.");
@@ -111,6 +113,10 @@ public class DataStore {
 
     private int userFieldCount(int version) {
         return version < 3 ? 5 : 6;
+    }
+
+    private int bookingFieldCount(int version) {
+        return version < 4 ? 4 : 5;
     }
 
     private boolean readActive(String status) {
@@ -169,11 +175,12 @@ public class DataStore {
         try {
             int seatNumber = Integer.parseInt(fields[2]);
             String studentId = decode(fields[3]);
+            String reservedAt = fields.length > 4 && !fields[4].isEmpty() ? fields[4] : null;
             User owner = accounts.findById(studentId);
             if (!(owner instanceof Student)) {
                 throw new IllegalArgumentException("Invalid seat owner.");
             }
-            reservations.loadReservation(fields[1], seatNumber, owner.getId());
+            reservations.loadReservation(fields[1], seatNumber, owner.getId(), reservedAt);
         } catch (IllegalArgumentException exception) {
             throw invalidData(booking.lineNumber, exception);
         }

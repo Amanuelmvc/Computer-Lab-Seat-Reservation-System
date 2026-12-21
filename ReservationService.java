@@ -220,11 +220,16 @@ public class ReservationService {
     }
 
     void loadReservation(String labId, int seatNumber, String studentId) {
+        loadReservation(labId, seatNumber, studentId, null);
+    }
+
+    void loadReservation(String labId, int seatNumber, String studentId, String reservedAt) {
         Seat seat = findSeat(labId, seatNumber);
         if (seat == null || getReservationCount(studentId) >= MAX_RESERVATIONS_PER_STUDENT
                 || !seat.reserve(studentId)) {
             throw new IllegalArgumentException("Invalid or duplicate seat reservation.");
         }
+        seat.setReservedAt(reservedAt);
     }
 
     private Seat findSeat(String labId, int seatNumber) {
