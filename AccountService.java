@@ -125,6 +125,22 @@ public class AccountService {
         return Collections.unmodifiableList(users);
     }
 
+    public List<User> searchStudents(String query) {
+        List<User> matches = new ArrayList<>();
+        if (query == null || query.trim().isEmpty()) {
+            return matches;
+        }
+        String needle = query.trim().toLowerCase();
+        for (User user : users) {
+            if (user instanceof Student
+                    && (user.getId().toLowerCase().contains(needle)
+                        || user.getName().toLowerCase().contains(needle))) {
+                matches.add(user);
+            }
+        }
+        return matches;
+    }
+
     public boolean hasAdmin() {
         for (User user : users) {
             if (user instanceof Admin) {

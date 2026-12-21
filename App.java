@@ -523,7 +523,8 @@ public class App {
             System.out.println("2. Deactivate a student");
             System.out.println("3. Reactivate a student");
             System.out.println("4. Reset a student password");
-            System.out.println("5. Back");
+            System.out.println("5. Search students");
+            System.out.println("6. Back");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
@@ -539,11 +540,28 @@ public class App {
                     resetStudentPassword();
                     break;
                 case "5":
+                    searchStudents();
+                    break;
+                case "6":
                     managing = false;
                     break;
                 default:
-                    System.out.println("Please choose a number from 1 to 5.");
+                    System.out.println("Please choose a number from 1 to 6.");
             }
+        }
+    }
+
+    private void searchStudents() {
+        String query = readLine("Search by student ID or name: ");
+        List<User> matches = accounts.searchStudents(query);
+        if (matches.isEmpty()) {
+            System.out.println("No student matches that search.");
+            return;
+        }
+        for (User user : matches) {
+            System.out.println(user.getId() + " - " + user.getName() + ", "
+                    + reservations.getReservationCount(user.getId()) + " reservation(s)"
+                    + (user.isActive() ? "" : " [inactive]"));
         }
     }
 

@@ -27,6 +27,7 @@ public class Tests {
         run("a user can change their own password", Tests::testChangePassword);
         run("the administrator can change their own password",
                 Tests::testAdministratorChangesOwnPassword);
+        run("student accounts can be searched", Tests::testSearchStudents);
         run("saving and loading keeps the account status", Tests::testSaveAndLoadKeepsStatus);
         run("reserving records the time", Tests::testReservationTimeIsRecorded);
         run("saving and loading keeps the reservation time",
@@ -670,6 +671,22 @@ public class Tests {
         expectInvalid(() -> reservations.addLab("main lab", 5),
                 "a duplicate lab name that differs only in case");
         check(reservations.getLabs().size() == 1, "only one lab is stored");
+    }
+
+    private static void testSearchStudents() {
+        AccountService accounts = new AccountService();
+        accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
+        accounts.registerStudent("stu1", "Abdi Bekele", password("pass123"));
+        accounts.registerStudent("stu2", "Sara Tesfaye", password("pass456"));
+        accounts.deactivateStudent("stu2");
+
+        check(accounts.searchStudents("stu").size() == 2, "the ID prefix finds both students");
+        check(accounts.searchStudents("sara").size() == 1, "a name fragment finds one student");
+        check(accounts.searchStudents("SARA TESFAYE").size() == 1,
+                "the search ignores letter case");
+        check(accounts.searchStudents("admin").isEmpty(), "administrators are not searched");
+        check(accounts.searchStudents("   ").isEmpty(), "a blank query finds nobody");
+        check(accounts.searchStudents("nobody").isEmpty(), "an unknown query finds nobody");
     }
 
     private static void run(String name, TestCase test) {
