@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 
@@ -19,17 +18,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** SQLite store: schema migrations, round trips, overlap triggers, atomic import. */
-class SqliteStoreTest {
+/** Embedded store: file round trips, overlap rules, two instances, atomic import. */
+class EmbeddedStoreTest {
 
     @TempDir
     Path tempDir;
 
-    private SqliteStore store(String name) throws Exception {
-        return new SqliteStore(tempDir.resolve(name));
+    private EmbeddedStore store(String name) throws Exception {
+        return new EmbeddedStore(tempDir.resolve(name));
     }
 
-    private static void seedPeople(SqliteStore store) throws Exception {
+    private static void seedPeople(EmbeddedStore store) throws Exception {
         store.upsert(new UserRecord("ADMIN", "admin1", "Admin One", "hash1", true, false, List.of()));
         store.upsert(new UserRecord("STUDENT", "stuA", "Student A", "hash2", true, false, List.of()));
         store.upsert(new UserRecord("STUDENT", "stuB", "Student B", "hash3", true, false, List.of()));
@@ -53,20 +52,23 @@ class SqliteStoreTest {
     }
 
     @Test
-    void freshDatabaseMigratesToTheCurrentSchema() throws Exception {
-        try (SqliteStore ignored = store("fresh.db")) {
-            assertEquals(SqliteStore.SCHEMA_VERSION, ignored.schemaVersion());
+    void freshStoreUsesTheCurrentFormat() throws Exception {
+        try (EmbeddedStore ignored = store("fresh.store")) {
+            assertEquals(EmbeddedStore.SCHEMA_VERSION, ignored.schemaVersion());
         }
     }
 
     @Test
-    void usersAndLabsRoundTrip() throws Exception {
-        try (SqliteStore store = store("roundtrip.db")) {
-            seedPeople(store);
-            List<UserRecord> users = store.findAll();
+    void usersAndLabsRoundTripThroughTheFile() throws Exception {
+        EmbeddedStore store = store("roundtrip.store");
+        seedPeople(store);
+        store.close();
+        // a brand new instance must read the same records back from the file
+        try (EmbeddedStore reopened = store("roundtrip.store")) {
+            List<UserRecord> users = reopened.findAll();
             assertEquals(3, users.size());
             assertTrue(users.stream().anyMatch(u -> "ADMIN".equals(u.role())));
-            List<LabRecord> labs = store.findAllLabs();
+            List<LabRecord> labs = reopened.findAllLabs();
             assertEquals("MAINTENANCE", labs.stream().filter(l -> l.id().equals("L1")).findFirst()
                     .orElseThrow().seats().stream().filter(s -> s.number() == 2).findFirst()
                     .orElseThrow().status());
@@ -74,10 +76,10 @@ class SqliteStoreTest {
     }
 
     @Test
-    void overlappingSlotOnTheSameSeatIsRejectedEvenAcrossConnections() throws Exception {
-        Path db = tempDir.resolve("race.db");
-        try (SqliteStore first = new SqliteStore(db);
-             SqliteStore second = new SqliteStore(db)) {
+    void overlappingSlotOnTheSameSeatIsRejectedEvenAcrossInstances() throws Exception {
+        Path file = tempDir.resolve("race.store");
+        try (EmbeddedStore first = new EmbeddedStore(file);
+             EmbeddedStore second = new EmbeddedStore(file)) {
             seedPeople(first);
             first.insert(slot("L1", 1, "stuA", "2026-02-01T10:00:00Z", 60));
             assertThrows(OverlapConflictException.class,
@@ -87,7 +89,7 @@ class SqliteStoreTest {
 
     @Test
     void backToBackSlotsOnOneSeatAreAllowed() throws Exception {
-        try (SqliteStore store = store("backtoback.db")) {
+        try (EmbeddedStore store = store("backtoback.store")) {
             seedPeople(store);
             store.insert(slot("L1", 1, "stuA", "2026-02-01T10:00:00Z", 60));
             store.insert(slot("L1", 1, "stuB", "2026-02-01T11:00:00Z", 60));
@@ -97,7 +99,7 @@ class SqliteStoreTest {
 
     @Test
     void studentCannotOverlapSlotsAcrossLabs() throws Exception {
-        try (SqliteStore store = store("studentoverlap.db")) {
+        try (EmbeddedStore store = store("studentoverlap.store")) {
             seedPeople(store);
             store.insert(slot("L1", 1, "stuA", "2026-02-01T10:00:00Z", 60));
             assertThrows(OverlapConflictException.class,
@@ -110,7 +112,7 @@ class SqliteStoreTest {
 
     @Test
     void openEndedWalkInsBehaveLikeLegacyReservations() throws Exception {
-        try (SqliteStore store = store("walkin.db")) {
+        try (EmbeddedStore store = store("walkin.store")) {
             seedPeople(store);
             store.insert(walkIn("L1", 1, "stuA", "2026-02-01T09:00:00Z"));
             store.insert(walkIn("L1", 2, "stuA", "2026-02-01T09:00:00Z"));
@@ -124,7 +126,7 @@ class SqliteStoreTest {
 
     @Test
     void cancelledBookingsFreeTheSeat() throws Exception {
-        try (SqliteStore store = store("cancel.db")) {
+        try (EmbeddedStore store = store("cancel.store")) {
             seedPeople(store);
             BookingRecord booking = store.insert(slot("L1", 1, "stuA",
                     "2026-02-01T10:00:00Z", 60));
@@ -136,12 +138,12 @@ class SqliteStoreTest {
 
     @Test
     void importSnapshotIsAtomicWhenARowViolatesConstraints() throws Exception {
-        try (SqliteStore store = store("atomic.db")) {
+        try (EmbeddedStore store = store("atomic.store")) {
             seedPeople(store);
             List<UserRecord> users = store.findAll();
             List<LabRecord> labs = store.findAllLabs();
             BookingRecord ghost = slot("L1", 1, "ghost", "2026-02-01T08:00:00Z", 30);
-            assertThrows(SQLException.class, () -> store.importSnapshot(users, labs,
+            assertThrows(IllegalArgumentException.class, () -> store.importSnapshot(users, labs,
                     List.of(ghost)));
             assertEquals(3, store.findAll().size(), "previous users must survive");
             assertEquals(0, store.findAllBookings().size(), "no partial booking may appear");
@@ -150,7 +152,7 @@ class SqliteStoreTest {
 
     @Test
     void deletedLabsTakeTheirSeatsAndBookingsWithThem() throws Exception {
-        try (SqliteStore store = store("deletelab.db")) {
+        try (EmbeddedStore store = store("deletelab.store")) {
             seedPeople(store);
             store.insert(slot("L1", 1, "stuA", "2026-02-01T10:00:00Z", 60));
             store.deleteLab("L1");
@@ -161,7 +163,7 @@ class SqliteStoreTest {
 
     @Test
     void anEmptyStoreLooksEmpty() throws Exception {
-        try (SqliteStore store = store("empty.db")) {
+        try (EmbeddedStore store = store("empty.store")) {
             assertTrue(store.isEmpty());
             seedPeople(store);
             assertFalse(store.isEmpty());

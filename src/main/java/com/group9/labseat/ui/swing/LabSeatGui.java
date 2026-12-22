@@ -88,13 +88,13 @@ public class LabSeatGui extends JFrame {
 
     LabSeatGui(Persistence.Handle handle) throws IOException {
         super("Computer Lab Seat Reservation");
-        if (handle.isSqlite()) {
-            accounts = new AccountService(Clock.systemUTC(), handle.sqlite());
-            reservations = new ReservationService(Clock.systemUTC(), handle.sqlite(),
-                    handle.sqlite());
+        if (handle.isEmbedded()) {
+            accounts = new AccountService(Clock.systemUTC(), handle.embedded());
+            reservations = new ReservationService(Clock.systemUTC(), handle.embedded(),
+                    handle.embedded());
             try {
-                accounts.loadFrom(handle.sqlite());
-                reservations.loadFrom(handle.sqlite(), handle.sqlite());
+                accounts.loadFrom(handle.embedded());
+                reservations.loadFrom(handle.embedded(), handle.embedded());
             } catch (IOException exception) {
                 throw exception;
             } catch (Exception exception) {
@@ -131,7 +131,7 @@ public class LabSeatGui extends JFrame {
 
     void persist() {
         if (dataStore == null) {
-            return; // SQLite mode already persisted every change as it happened
+            return; // embedded-store mode already persisted every change as it happened
         }
         try {
             dataStore.save(accounts, reservations);

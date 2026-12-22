@@ -4,7 +4,7 @@ import com.group9.labseat.repo.BookingRecord;
 import com.group9.labseat.repo.LabRecord;
 import com.group9.labseat.repo.SeatRecord;
 import com.group9.labseat.repo.UserRecord;
-import com.group9.labseat.store.SqliteStore;
+import com.group9.labseat.store.EmbeddedStore;
 
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -14,18 +14,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One-time migration of a legacy text data file (versions 2 to 5) into SQLite.
- * The whole file is parsed and validated in memory first, so a corrupted file
- * changes nothing; bookings of inactive students are reconciled (dropped) with
- * a note, and every accepted row is then written inside one transaction. The
- * source file is only ever read.
+ * One-time migration of a legacy text data file (versions 2 to 5) into the
+ * embedded store. The whole file is parsed and validated in memory first, so
+ * a corrupted file changes nothing; bookings of inactive students are
+ * reconciled (dropped) with a note, and every accepted row is then written
+ * in one atomic step. The source file is only ever read.
  */
 public final class TextImporter {
 
     private TextImporter() {
     }
 
-    public static void importInto(SqliteStore store, Path textFile) throws Exception {
+    public static void importInto(EmbeddedStore store, Path textFile) throws Exception {
         // 1. Parse and validate everything in memory; a corrupt file throws here.
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();

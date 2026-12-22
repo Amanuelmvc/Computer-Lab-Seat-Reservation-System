@@ -39,10 +39,10 @@ public class ConsoleApp {
 
     ConsoleApp(Scanner scanner, Persistence.Handle handle) throws IOException {
         this.scanner = scanner;
-        if (handle.isSqlite()) {
-            accounts = new AccountService(Clock.systemUTC(), handle.sqlite());
-            reservations = new ReservationService(Clock.systemUTC(), handle.sqlite(),
-                    handle.sqlite());
+        if (handle.isEmbedded()) {
+            accounts = new AccountService(Clock.systemUTC(), handle.embedded());
+            reservations = new ReservationService(Clock.systemUTC(), handle.embedded(),
+                    handle.embedded());
             loadFromStore(handle);
             dataStore = null;
         } else {
@@ -56,8 +56,8 @@ public class ConsoleApp {
 
     private void loadFromStore(Persistence.Handle handle) throws IOException {
         try {
-            accounts.loadFrom(handle.sqlite());
-            reservations.loadFrom(handle.sqlite(), handle.sqlite());
+            accounts.loadFrom(handle.embedded());
+            reservations.loadFrom(handle.embedded(), handle.embedded());
         } catch (IOException exception) {
             throw exception;
         } catch (Exception exception) {
@@ -1222,7 +1222,7 @@ public class ConsoleApp {
 
     private void saveData() throws IOException {
         if (dataStore == null) {
-            return; // SQLite mode already persisted every change as it happened
+            return; // embedded-store mode already persisted every change as it happened
         }
         dataStore.save(accounts, reservations);
     }

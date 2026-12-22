@@ -2,7 +2,7 @@ package com.group9.labseat;
 
 import com.group9.labseat.repo.BookingRecord;
 import com.group9.labseat.repo.UserRecord;
-import com.group9.labseat.store.SqliteStore;
+import com.group9.labseat.store.EmbeddedStore;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Migration from the legacy text file into SQLite is atomic and reconciles bad bookings. */
+/** Migration from the legacy text file into the embedded store is atomic and reconciles bad bookings. */
 class TextImporterTest {
 
     @TempDir
@@ -47,7 +47,7 @@ class TextImporterTest {
                 + "LAB\tL1\t" + b64("Main Lab") + "\t10\n"
                 + "BOOKING\tL1\t1\t" + b64("stu1") + "\t2025-11-01T09:00\n"
                 + "BOOKING\tL1\t2\t" + b64("stu2") + "\t2025-11-01T09:05\n");
-        try (SqliteStore store = new SqliteStore(tempDir.resolve("import.db"))) {
+        try (EmbeddedStore store = new EmbeddedStore(tempDir.resolve("import.store"))) {
             TextImporter.importInto(store, file);
             List<UserRecord> users = store.findAll();
             assertEquals(3, users.size());
@@ -61,7 +61,7 @@ class TextImporterTest {
     @Test
     void corruptFileLeavesZeroPartialState() throws Exception {
         Path file = writeV4File("VERSION\t4\nGARBAGE\tLINE\n");
-        try (SqliteStore store = new SqliteStore(tempDir.resolve("corrupt.db"))) {
+        try (EmbeddedStore store = new EmbeddedStore(tempDir.resolve("corrupt.store"))) {
             assertThrows(Exception.class, () -> TextImporter.importInto(store, file));
             assertTrue(store.isEmpty(), "a corrupt import must not write anything");
         }

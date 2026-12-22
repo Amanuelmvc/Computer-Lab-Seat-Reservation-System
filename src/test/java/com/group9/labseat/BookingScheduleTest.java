@@ -352,8 +352,8 @@ class BookingScheduleTest {
 
     @Test
     void policyLimitsPersistThroughTheConfigRepository() throws Exception {
-        com.group9.labseat.store.SqliteStore store = new com.group9.labseat.store.SqliteStore(
-                java.nio.file.Files.createTempFile("policy", ".db"));
+        com.group9.labseat.store.EmbeddedStore store = new com.group9.labseat.store.EmbeddedStore(
+                java.nio.file.Files.createTempFile("policy", ".store"));
         try {
             ReservationService saved = new ReservationService(new SteppingClock(START),
                     null, null, store, store);

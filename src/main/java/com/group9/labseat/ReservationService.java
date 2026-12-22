@@ -31,7 +31,7 @@ import java.util.List;
  * source of truth; every seat carries a small cache (owner and time) derived
  * from the active bookings so the front ends can render seat maps cheaply.
  * When repositories are supplied, every change is mirrored to them at once,
- * and the SQLite triggers turn double-booking races into a single winner.
+ * and the store-level overlap checks turn double-booking races into a single winner.
  */
 public class ReservationService {
 
