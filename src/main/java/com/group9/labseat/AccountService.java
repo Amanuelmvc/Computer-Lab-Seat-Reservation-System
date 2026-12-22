@@ -6,6 +6,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
+import com.group9.labseat.repo.AccountRepository;
+import com.group9.labseat.repo.UserRecord;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -20,13 +23,19 @@ public class AccountService {
 
     private final List<User> users = new ArrayList<>();
     private final LoginThrottle throttle;
+    private final AccountRepository accountRepository;
 
     public AccountService() {
-        this(Clock.systemUTC());
+        this(Clock.systemUTC(), null);
     }
 
     public AccountService(Clock clock) {
+        this(clock, null);
+    }
+
+    public AccountService(Clock clock, AccountRepository accountRepository) {
         this.throttle = new LoginThrottle(clock);
+        this.accountRepository = accountRepository;
     }
 
     public Student registerStudent(String id, String name, char[] password) {
@@ -34,6 +43,7 @@ public class AccountService {
             validateNewUser(id, name, password);
             Student student = new Student(id.trim(), name.trim(), PasswordHasher.hash(password));
             users.add(student);
+            mirror(student);
             return student;
         } finally {
             clear(password);
@@ -45,6 +55,7 @@ public class AccountService {
             validateNewUser(id, name, password);
             Admin admin = new Admin(id.trim(), name.trim(), PasswordHasher.hash(password));
             users.add(admin);
+            mirror(admin);
             return admin;
         } finally {
             clear(password);
@@ -91,6 +102,7 @@ public class AccountService {
             return false;
         }
         student.setActive(false);
+        mirror(student);
         return true;
     }
 
@@ -100,6 +112,7 @@ public class AccountService {
             return false;
         }
         student.setActive(true);
+        mirror(student);
         return true;
     }
 
@@ -115,6 +128,7 @@ public class AccountService {
 
     public void activateAdmin(String id) {
         requireAdmin(id).setActive(true);
+        mirror(requireAdmin(id));
     }
 
     /** Refuses to deactivate the last active administrator. */
@@ -125,6 +139,7 @@ public class AccountService {
                     "At least one active administrator must remain.");
         }
         admin.setActive(false);
+        mirror(admin);
     }
 
     /** Replaces any previous recovery codes; the plain codes are shown exactly once. */
@@ -142,6 +157,7 @@ public class AccountService {
             hashes.add(sha256Hex(value));
         }
         user.setRecoveryCodeHashes(hashes);
+        mirror(user);
         return plain;
     }
 
@@ -158,6 +174,7 @@ public class AccountService {
         }
         user.setRecoveryCodeHashes(hashes);
         user.setMustChangePassword(true);
+        mirror(user);
         throttle.onSuccess(id == null ? "" : id.trim().toLowerCase());
         return true;
     }
@@ -168,6 +185,7 @@ public class AccountService {
             PasswordPolicy.validate(newPassword);
             student.setCredentialHash(PasswordHasher.hash(newPassword));
             student.setMustChangePassword(true);
+            mirror(student);
         } finally {
             clear(newPassword);
         }
@@ -189,6 +207,7 @@ public class AccountService {
             PasswordPolicy.validate(newPassword);
             user.setCredentialHash(PasswordHasher.hash(newPassword));
             user.setMustChangePassword(false);
+            mirror(user);
         } finally {
             clear(currentPassword);
             clear(newPassword);
@@ -259,6 +278,28 @@ public class AccountService {
         user.setMustChangePassword(mustChangePassword);
         user.setRecoveryCodeHashes(recoveryCodeHashes);
         users.add(user);
+    }
+
+    /** Replaces the in-memory accounts with the content of the repository. */
+    public synchronized void loadFrom(AccountRepository repository) throws Exception {
+        users.clear();
+        for (UserRecord record : repository.findAll()) {
+            loadUser(record.role(), record.id(), record.name(), record.credentialHash(),
+                    record.active(), record.mustChangePassword(), record.recoveryHashes());
+        }
+    }
+
+    private void mirror(User user) {
+        if (accountRepository == null) {
+            return;
+        }
+        try {
+            accountRepository.upsert(new UserRecord(user.getRole(), user.getId(),
+                    user.getName(), user.getCredentialHash(), user.isActive(),
+                    user.isMustChangePassword(), user.getRecoveryCodeHashes()));
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not save the account change.", exception);
+        }
     }
 
     private User requireUser(String id) {

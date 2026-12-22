@@ -2,9 +2,12 @@ package com.group9.labseat.ui.cli;
 
 import com.group9.labseat.*;
 
+import com.group9.labseat.repo.AccountRepository;
+
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Clock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,23 +19,47 @@ public class ConsoleApp {
     private static final int SEATS_PER_ROW = 10;
 
     private final Scanner scanner;
-    private final AccountService accounts = new AccountService();
-    private final ReservationService reservations = new ReservationService();
+    private final AccountService accounts;
+    private final ReservationService reservations;
     private final DataStore dataStore;
 
     ConsoleApp(Scanner scanner, Path dataFile) throws IOException {
+        this(scanner, Persistence.Handle.forText(dataFile));
+    }
+
+    ConsoleApp(Scanner scanner, Persistence.Handle handle) throws IOException {
         this.scanner = scanner;
-        dataStore = new DataStore(dataFile);
-        dataStore.load(accounts, reservations);
+        if (handle.isSqlite()) {
+            accounts = new AccountService(Clock.systemUTC(), handle.sqlite());
+            reservations = new ReservationService(Clock.systemUTC(), handle.sqlite(),
+                    handle.sqlite());
+            loadFromStore(handle);
+            dataStore = null;
+        } else {
+            accounts = new AccountService();
+            reservations = new ReservationService();
+            dataStore = new DataStore(handle.textFile());
+            dataStore.load(accounts, reservations);
+        }
         Bootstrap.ensureDefaultLab(accounts, reservations, this::saveData);
     }
 
+    private void loadFromStore(Persistence.Handle handle) throws IOException {
+        try {
+            accounts.loadFrom(handle.sqlite());
+            reservations.loadFrom(handle.sqlite(), handle.sqlite());
+        } catch (IOException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new IOException("Could not read the saved data: " + exception.getMessage(),
+                    exception);
+        }
+    }
+
     public static void main(String[] args) {
-        Path dataFile = args.length == 0
-                ? Path.of("data", "computer-lab-data.txt")
-                : Path.of(args[0]);
+        Persistence.Handle handle = openHandle(args);
         try (Scanner scanner = new Scanner(System.in)) {
-            new ConsoleApp(scanner, dataFile).run();
+            new ConsoleApp(scanner, handle).run();
         } catch (UncheckedIOException exception) {
             System.out.println();
             System.out.println("Goodbye.");
@@ -40,6 +67,20 @@ public class ConsoleApp {
             System.err.println("Could not read or save project data: " + exception.getMessage());
             System.exit(1);
         }
+    }
+
+    /** A ".txt" argument selects the legacy text file; anything else is a data folder. */
+    static Persistence.Handle openHandle(String[] args) {
+        if (args.length > 0) {
+            Path given = Path.of(args[0]);
+            if (given.getFileName() != null
+                    && given.getFileName().toString().endsWith(".txt")) {
+                return Persistence.Handle.forText(given);
+            }
+            return Persistence.open(given, given.resolve("computer-lab-data.txt"));
+        }
+        Path dataDir = Path.of("data");
+        return Persistence.open(dataDir, dataDir.resolve("computer-lab-data.txt"));
     }
 
     void run() throws IOException {
@@ -743,6 +784,9 @@ public class ConsoleApp {
     }
 
     private void saveData() throws IOException {
+        if (dataStore == null) {
+            return; // SQLite mode already persisted every change as it happened
+        }
         dataStore.save(accounts, reservations);
     }
 }

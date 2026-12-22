@@ -8,6 +8,7 @@ public class Seat {
     private final int number;
     private String studentId;
     private String reservedAt;
+    private boolean maintenance;
 
     public Seat(int number) {
         this.number = number;
@@ -42,30 +43,22 @@ public class Seat {
         return studentId != null;
     }
 
-    boolean reserve(String studentId) {
-        if (isReserved() || studentId == null || studentId.trim().isEmpty()) {
-            return false;
-        }
-        this.studentId = studentId.trim();
-        reservedAt = LocalDateTime.now().withNano(0).toString();
-        return true;
+    public boolean isUnderMaintenance() {
+        return maintenance;
     }
 
-    boolean cancelReservation(String studentId) {
-        if (!isReserved() || !this.studentId.equalsIgnoreCase(studentId)) {
-            return false;
-        }
+    void setMaintenance(boolean maintenance) {
+        this.maintenance = maintenance;
+    }
+
+    /** Replaces the derived cache (owner and time) from the active booking. */
+    void syncCache(String ownerId, String reservedAt) {
+        this.studentId = ownerId;
+        this.reservedAt = reservedAt;
+    }
+
+    void clearCache() {
         this.studentId = null;
-        reservedAt = null;
-        return true;
-    }
-
-    boolean cancelReservation() {
-        if (!isReserved()) {
-            return false;
-        }
-        studentId = null;
-        reservedAt = null;
-        return true;
+        this.reservedAt = null;
     }
 }

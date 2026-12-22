@@ -13,6 +13,7 @@ import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.Arrays;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -37,8 +38,8 @@ public class LabSeatGui extends JFrame {
     private static final String LOGIN_CARD = "login";
     private static final String WORK_CARD = "workspace";
 
-    private final transient AccountService accounts = new AccountService();
-    private final transient ReservationService reservations = new ReservationService();
+    private final transient AccountService accounts;
+    private final transient ReservationService reservations;
     private final transient DataStore dataStore;
 
     private final CardLayout cards = new CardLayout();
@@ -52,12 +53,10 @@ public class LabSeatGui extends JFrame {
     private transient User currentUser;
 
     public static void main(String[] args) {
-        Path dataFile = args.length == 0
-                ? Path.of("data", "computer-lab-data.txt")
-                : Path.of(args[0]);
+        Persistence.Handle handle = openHandle(args);
         SwingUtilities.invokeLater(() -> {
             try {
-                LabSeatGui gui = new LabSeatGui(dataFile);
+                LabSeatGui gui = new LabSeatGui(handle);
                 gui.setVisible(true);
                 gui.showFirstAdminIfNeeded();
             } catch (IOException exception) {
@@ -69,9 +68,45 @@ public class LabSeatGui extends JFrame {
     }
 
     LabSeatGui(Path dataFile) throws IOException {
+        this(Persistence.Handle.forText(dataFile));
+    }
+
+    /** A ".txt" argument selects the legacy text file; anything else is a data folder. */
+    static Persistence.Handle openHandle(String[] args) {
+        if (args.length > 0) {
+            Path given = Path.of(args[0]);
+            if (given.getFileName() != null
+                    && given.getFileName().toString().endsWith(".txt")) {
+                return Persistence.Handle.forText(given);
+            }
+            return Persistence.open(given, given.resolve("computer-lab-data.txt"));
+        }
+        Path dataDir = Path.of("data");
+        return Persistence.open(dataDir, dataDir.resolve("computer-lab-data.txt"));
+    }
+
+    LabSeatGui(Persistence.Handle handle) throws IOException {
         super("Computer Lab Seat Reservation");
-        this.dataStore = new DataStore(dataFile);
-        dataStore.load(accounts, reservations);
+        if (handle.isSqlite()) {
+            accounts = new AccountService(Clock.systemUTC(), handle.sqlite());
+            reservations = new ReservationService(Clock.systemUTC(), handle.sqlite(),
+                    handle.sqlite());
+            try {
+                accounts.loadFrom(handle.sqlite());
+                reservations.loadFrom(handle.sqlite(), handle.sqlite());
+            } catch (IOException exception) {
+                throw exception;
+            } catch (Exception exception) {
+                throw new IOException("Could not read the saved data: "
+                        + exception.getMessage(), exception);
+            }
+            dataStore = null;
+        } else {
+            accounts = new AccountService();
+            reservations = new ReservationService();
+            dataStore = new DataStore(handle.textFile());
+            dataStore.load(accounts, reservations);
+        }
         Bootstrap.ensureDefaultLab(accounts, reservations, this::persist);
 
         setDefaultCloseOperation(EXIT_ON_CLOSE);
@@ -94,6 +129,9 @@ public class LabSeatGui extends JFrame {
     }
 
     void persist() {
+        if (dataStore == null) {
+            return; // SQLite mode already persisted every change as it happened
+        }
         try {
             dataStore.save(accounts, reservations);
         } catch (IOException exception) {

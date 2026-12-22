@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 
 public class Lab {
+    private String zoneId = "Africa/Addis_Ababa";
     private final String id;
     private String name;
     private final List<Seat> seats = new ArrayList<>();
@@ -63,5 +64,14 @@ public class Lab {
             return null;
         }
         return seats.get(seatNumber - 1);
+    }
+
+    /** Time zone used to display and interpret this lab's schedule. */
+    public String getZoneId() {
+        return zoneId;
+    }
+
+    void setZoneId(String zoneId) {
+        this.zoneId = zoneId == null || zoneId.isBlank() ? "Africa/Addis_Ababa" : zoneId;
     }
 }

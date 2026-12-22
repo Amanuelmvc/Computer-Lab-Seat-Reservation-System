@@ -1,20 +1,61 @@
 package com.group9.labseat;
 
+import com.group9.labseat.repo.BookingRecord;
+import com.group9.labseat.repo.BookingRepository;
+import com.group9.labseat.repo.LabRecord;
+import com.group9.labseat.repo.LabRepository;
+import com.group9.labseat.repo.OverlapConflictException;
+import com.group9.labseat.repo.SeatRecord;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+/**
+ * Labs, seats and bookings with their business rules. The booking list is the
+ * source of truth; every seat carries a small cache (owner and time) derived
+ * from the active bookings so the front ends can render seat maps cheaply.
+ * When repositories are supplied, every change is mirrored to them at once,
+ * and the SQLite triggers turn double-booking races into a single winner.
+ */
 public class ReservationService {
+
     public static final int MAX_SEATS_PER_LAB = 100;
     public static final int MAX_RESERVATIONS_PER_STUDENT = 3;
-    private final List<Lab> labs = new ArrayList<>();
 
-    public List<Lab> getLabs() {
+    private final List<Lab> labs = new ArrayList<>();
+    private final List<Booking> bookings = new ArrayList<>();
+    private final Clock clock;
+    private final LabRepository labRepository;
+    private final BookingRepository bookingRepository;
+    private long memoryIdSequence;
+
+    public ReservationService() {
+        this(Clock.systemUTC());
+    }
+
+    public ReservationService(Clock clock) {
+        this(clock, null, null);
+    }
+
+    public ReservationService(Clock clock, LabRepository labRepository,
+            BookingRepository bookingRepository) {
+        this.clock = clock == null ? Clock.systemUTC() : clock;
+        this.labRepository = labRepository;
+        this.bookingRepository = bookingRepository;
+    }
+
+    // ---------------------------------------------------------------- labs
+
+    public synchronized List<Lab> getLabs() {
         return Collections.unmodifiableList(labs);
     }
 
-    public Lab findLab(String labId) {
+    public synchronized Lab findLab(String labId) {
         if (labId == null) {
             return null;
         }
@@ -26,16 +67,18 @@ public class ReservationService {
         return null;
     }
 
-    public Lab addLab(String name, int seatCount) {
+    public synchronized Lab addLab(String name, int seatCount) {
         validateLab(name, seatCount);
         int nextId = 1;
         while (findLab("L" + nextId) != null) {
             nextId++;
         }
-        return loadLab("L" + nextId, name.trim(), seatCount);
+        Lab lab = loadLab("L" + nextId, name.trim(), seatCount);
+        mirrorLab(lab);
+        return lab;
     }
 
-    public Lab renameLab(String labId, String newName) {
+    public synchronized Lab renameLab(String labId, String newName) {
         Lab lab = findLab(labId);
         if (lab == null) {
             throw new IllegalArgumentException("That lab was not found.");
@@ -48,10 +91,11 @@ public class ReservationService {
             }
         }
         lab.setName(trimmedName);
+        mirrorLab(lab);
         return lab;
     }
 
-    public boolean removeLab(String labId) {
+    public synchronized boolean removeLab(String labId) {
         Lab lab = findLab(labId);
         if (lab == null) {
             throw new IllegalArgumentException("That lab was not found.");
@@ -59,31 +103,34 @@ public class ReservationService {
         if (labs.size() == 1) {
             throw new IllegalArgumentException("The program needs at least one lab.");
         }
-        if (getReservedSeatCount(lab.getId()) > 0) {
+        if (activeBookingCountForLab(lab.getId()) > 0) {
             return false;
         }
+        if (labRepository != null) {
+            try {
+                labRepository.deleteLab(lab.getId());
+            } catch (Exception exception) {
+                throw new IllegalStateException("Could not save the lab change.", exception);
+            }
+        }
+        bookings.removeIf(booking -> booking.getLabId().equalsIgnoreCase(lab.getId()));
         labs.remove(lab);
         return true;
     }
 
-    public Lab addSeats(String labId, int count) {
-        Lab lab = findLab(labId);
-        if (lab == null) {
-            throw new IllegalArgumentException("That lab was not found.");
-        }
+    public synchronized Lab addSeats(String labId, int count) {
+        Lab lab = requireLab(labId);
         if (count < 1 || lab.getSeatCount() + count > MAX_SEATS_PER_LAB) {
             throw new IllegalArgumentException("A lab can hold 1 to " + MAX_SEATS_PER_LAB
                     + " seats in total.");
         }
         lab.addSeats(count);
+        mirrorLab(lab);
         return lab;
     }
 
-    public boolean removeSeats(String labId, int count) {
-        Lab lab = findLab(labId);
-        if (lab == null) {
-            throw new IllegalArgumentException("That lab was not found.");
-        }
+    public synchronized boolean removeSeats(String labId, int count) {
+        Lab lab = requireLab(labId);
         if (count < 1 || lab.getSeatCount() - count < 1) {
             throw new IllegalArgumentException("A lab must keep at least one seat.");
         }
@@ -91,10 +138,14 @@ public class ReservationService {
             return false;
         }
         lab.removeLastSeats(count);
+        mirrorLab(lab);
         return true;
     }
 
-    public String reservationBlocker(String labId, int seatNumber, String studentId) {
+    // ------------------------------------------------------------- booking
+
+    public synchronized String reservationBlocker(String labId, int seatNumber,
+            String studentId) {
         Lab lab = findLab(labId);
         if (lab == null) {
             return "That lab was not found.";
@@ -109,75 +160,119 @@ public class ReservationService {
             return "You already hold the maximum of " + MAX_RESERVATIONS_PER_STUDENT
                     + " reservations.";
         }
-        if (lab.findSeat(seatNumber).isReserved()) {
+        if (lab.findSeat(seatNumber).isUnderMaintenance()) {
+            return "That seat is under maintenance.";
+        }
+        if (findActiveBooking(lab.getId(), seatNumber) != null) {
             return "That seat is already reserved.";
         }
         return null;
     }
 
-    public int findFirstAvailableSeat(String labId) {
+    public synchronized int findFirstAvailableSeat(String labId) {
         Lab lab = findLab(labId);
         if (lab == null) {
             return 0;
         }
         for (Seat seat : lab.getSeats()) {
-            if (!seat.isReserved()) {
+            if (!seat.isUnderMaintenance() && findActiveBooking(lab.getId(), seat.getNumber()) == null) {
                 return seat.getNumber();
             }
         }
         return 0;
     }
 
-    public boolean reserveSeat(String labId, int seatNumber, String studentId) {
-        Seat seat = findSeat(labId, seatNumber);
-        return seat != null && studentId != null
-                && getReservationCount(studentId) < MAX_RESERVATIONS_PER_STUDENT
-                && seat.reserve(studentId);
-    }
-
-    public boolean changeReservation(String currentLabId, int currentSeatNumber,
-            String newLabId, int newSeatNumber, String studentId) {
-        Seat currentSeat = findSeat(currentLabId, currentSeatNumber);
-        Seat newSeat = findSeat(newLabId, newSeatNumber);
-        if (currentSeat == null || newSeat == null || studentId == null) {
+    /** Walk-in booking: the seat stays held until it is cancelled. */
+    public synchronized boolean reserveSeat(String labId, int seatNumber, String studentId) {
+        Lab lab = findLab(labId);
+        Seat seat = lab == null ? null : lab.findSeat(seatNumber);
+        if (lab == null || seat == null || studentId == null) {
             return false;
         }
-        if (currentSeat == newSeat) {
-            return studentId.equalsIgnoreCase(currentSeat.getStudentId());
-        }
-        if (!studentId.equalsIgnoreCase(currentSeat.getStudentId()) || newSeat.isReserved()
-                || !newSeat.reserve(studentId)) {
+        if (seat.isUnderMaintenance()
+                || getReservationCount(studentId) >= MAX_RESERVATIONS_PER_STUDENT
+                || findActiveBooking(lab.getId(), seatNumber) != null) {
             return false;
         }
-        if (!currentSeat.cancelReservation(studentId)) {
-            newSeat.cancelReservation(studentId);
+        long now = clock.instant().toEpochMilli();
+        Booking booking = new Booking(nextId(), lab.getId(), seatNumber, studentId.trim(),
+                now, null, BookingState.RESERVED, now);
+        booking.setRecordedAt(formatTimestamp(now));
+        try {
+            addBooking(booking);
+        } catch (OverlapConflictException conflict) {
             return false;
         }
         return true;
     }
 
-    public boolean cancelReservation(String labId, int seatNumber, String studentId) {
-        Seat seat = findSeat(labId, seatNumber);
-        return seat != null && seat.cancelReservation(studentId);
+    public synchronized boolean changeReservation(String currentLabId, int currentSeatNumber,
+            String newLabId, int newSeatNumber, String studentId) {
+        if (studentId == null) {
+            return false;
+        }
+        Booking current = findActiveBooking(currentLabId, currentSeatNumber);
+        if (current == null || !current.getStudentId().equalsIgnoreCase(studentId)) {
+            return false;
+        }
+        if (current.getLabId().equalsIgnoreCase(newLabId)
+                && current.getSeatNumber() == newSeatNumber) {
+            return true;
+        }
+        Lab newLab = findLab(newLabId);
+        Seat newSeat = newLab == null ? null : newLab.findSeat(newSeatNumber);
+        if (newLab == null || newSeat == null || newSeat.isUnderMaintenance()
+                || findActiveBooking(newLab.getId(), newSeatNumber) != null) {
+            return false;
+        }
+        String fromLab = current.getLabId();
+        int fromSeat = current.getSeatNumber();
+        current.moveTo(newLab.getId(), newSeatNumber);
+        if (bookingRepository != null) {
+            try {
+                bookingRepository.update(toRecord(current));
+            } catch (OverlapConflictException conflict) {
+                current.moveTo(fromLab, fromSeat);
+                return false;
+            } catch (Exception exception) {
+                current.moveTo(fromLab, fromSeat);
+                throw new IllegalStateException("Could not save the move.", exception);
+            }
+        }
+        refreshSeatCache(newLab.getId(), newSeatNumber);
+        refreshSeatCache(fromLab, fromSeat);
+        return true;
     }
 
-    public boolean cancelAnyReservation(String labId, int seatNumber) {
-        Seat seat = findSeat(labId, seatNumber);
-        return seat != null && seat.cancelReservation();
+    public synchronized boolean cancelReservation(String labId, int seatNumber,
+            String studentId) {
+        Booking booking = findActiveBooking(labId, seatNumber);
+        if (booking == null || studentId == null
+                || !booking.getStudentId().equalsIgnoreCase(studentId)) {
+            return false;
+        }
+        cancel(booking, BookingState.CANCELLED);
+        return true;
     }
 
-    public int cancelAllForStudent(String studentId) {
+    public synchronized boolean cancelAnyReservation(String labId, int seatNumber) {
+        Booking booking = findActiveBooking(labId, seatNumber);
+        if (booking == null) {
+            return false;
+        }
+        cancel(booking, BookingState.ADMIN_CANCELLED);
+        return true;
+    }
+
+    public synchronized int cancelAllForStudent(String studentId) {
         if (studentId == null) {
             return 0;
         }
         int cancelled = 0;
-        for (Lab lab : labs) {
-            for (Seat seat : lab.getSeats()) {
-                String owner = seat.getStudentId();
-                if (owner != null && owner.equalsIgnoreCase(studentId)
-                        && seat.cancelReservation(owner)) {
-                    cancelled++;
-                }
+        for (Booking booking : new ArrayList<>(bookings)) {
+            if (booking.isActive() && booking.getStudentId().equalsIgnoreCase(studentId)) {
+                cancel(booking, BookingState.CANCELLED);
+                cancelled++;
             }
         }
         return cancelled;
@@ -191,23 +286,27 @@ public class ReservationService {
         }
     }
 
-    public List<ReservationView> findReservationsFor(String studentId) {
+    public synchronized List<ReservationView> findReservationsFor(String studentId) {
         List<ReservationView> views = new ArrayList<>();
         if (studentId == null) {
             return views;
         }
-        for (Lab lab : labs) {
-            for (Seat seat : lab.getSeats()) {
-                if (seat.isReserved() && seat.getStudentId().equalsIgnoreCase(studentId)) {
-                    views.add(new ReservationView(lab.getId(), lab.getName(), seat.getNumber(),
-                            seat.getReservedAt()));
-                }
+        for (Booking booking : bookings) {
+            if (!booking.isActive()
+                    || !booking.getStudentId().equalsIgnoreCase(studentId)) {
+                continue;
             }
+            Lab lab = findLab(booking.getLabId());
+            views.add(new ReservationView(booking.getLabId(),
+                    lab == null ? booking.getLabId() : lab.getName(),
+                    booking.getSeatNumber(), booking.getRecordedAt()));
         }
         return views;
     }
 
-    public int getReservedSeatCount() {
+    // -------------------------------------------------------------- counts
+
+    public synchronized int getReservedSeatCount() {
         int reserved = 0;
         for (Lab lab : labs) {
             reserved += getReservedSeatCount(lab.getId());
@@ -215,33 +314,217 @@ public class ReservationService {
         return reserved;
     }
 
-    public int getReservedSeatCount(String labId) {
-        Lab lab = findLab(labId);
-        if (lab == null) {
-            return 0;
-        }
-        int reserved = 0;
-        for (Seat seat : lab.getSeats()) {
-            if (seat.isReserved()) {
-                reserved++;
-            }
-        }
-        return reserved;
+    public synchronized int getReservedSeatCount(String labId) {
+        return activeBookingCountForLab(labId);
     }
 
-    public int getReservationCount(String studentId) {
+    public synchronized int getReservationCount(String studentId) {
         if (studentId == null) {
             return 0;
         }
         int count = 0;
-        for (Lab lab : labs) {
-            for (Seat seat : lab.getSeats()) {
-                if (studentId.equalsIgnoreCase(seat.getStudentId())) {
-                    count++;
-                }
+        for (Booking booking : bookings) {
+            if (booking.isActive() && booking.getStudentId().equalsIgnoreCase(studentId)) {
+                count++;
             }
         }
         return count;
+    }
+
+    // ------------------------------------------------- persistence support
+
+    /** Replaces the in-memory state with the content of the repositories. */
+    public synchronized void loadFrom(LabRepository labRepo, BookingRepository bookingRepo)
+            throws Exception {
+        labs.clear();
+        bookings.clear();
+        memoryIdSequence = 0;
+        for (LabRecord record : labRepo.findAllLabs()) {
+            Lab lab = new Lab(record.id(), record.name(), record.seats().size());
+            lab.setZoneId(record.zoneId());
+            for (SeatRecord seat : record.seats()) {
+                if (SeatRecord.MAINTENANCE.equals(seat.status())) {
+                    lab.findSeat(seat.number()).setMaintenance(true);
+                }
+            }
+            labs.add(lab);
+        }
+        for (BookingRecord record : bookingRepo.findAllBookings()) {
+            Booking booking = new Booking(record.id(), record.labId(), record.seatNumber(),
+                    record.studentId(), record.startMs(), record.endMs(),
+                    BookingState.valueOf(record.state()), record.createdMs());
+            booking.setState(booking.getState(), record.decidedMs());
+            booking.setNote(record.note());
+            booking.setRecordedAt(record.recordedAt());
+            bookings.add(booking);
+            if (record.id() > memoryIdSequence) {
+                memoryIdSequence = record.id();
+            }
+        }
+        for (Lab lab : labs) {
+            for (Seat seat : lab.getSeats()) {
+                refreshSeatCache(lab.getId(), seat.getNumber());
+            }
+        }
+    }
+
+    List<Booking> getBookings() {
+        return Collections.unmodifiableList(bookings);
+    }
+
+    // -------------------------------------------------------------- internals
+
+    private void addBooking(Booking booking) {
+        checkSeatConflict(booking, booking.getId());
+        checkStudentConflict(booking, booking.getId());
+        if (bookingRepository != null) {
+            try {
+                BookingRecord saved = bookingRepository.insert(toRecord(booking));
+                booking.setId(saved.id());
+            } catch (OverlapConflictException conflict) {
+                throw conflict;
+            } catch (Exception exception) {
+                throw new IllegalStateException("Could not save the booking.", exception);
+            }
+        }
+        bookings.add(booking);
+        refreshSeatCache(booking.getLabId(), booking.getSeatNumber());
+    }
+
+    private void cancel(Booking booking, BookingState state) {
+        booking.setState(state, clock.instant().toEpochMilli());
+        if (bookingRepository != null) {
+            try {
+                bookingRepository.update(toRecord(booking));
+            } catch (Exception exception) {
+                throw new IllegalStateException("Could not save the cancellation.", exception);
+            }
+        }
+        refreshSeatCache(booking.getLabId(), booking.getSeatNumber());
+    }
+
+    private void checkSeatConflict(Booking candidate, long ignoreId) {
+        for (Booking existing : bookings) {
+            if (existing.getId() == ignoreId || !existing.isActive()) {
+                continue;
+            }
+            if (existing.getLabId().equalsIgnoreCase(candidate.getLabId())
+                    && existing.getSeatNumber() == candidate.getSeatNumber()
+                    && existing.overlapsInTime(candidate)) {
+                throw new OverlapConflictException("That seat is already booked for that time.");
+            }
+        }
+    }
+
+    private void checkStudentConflict(Booking candidate, long ignoreId) {
+        if (candidate.getEndMs() == null) {
+            return;
+        }
+        for (Booking existing : bookings) {
+            if (existing.getId() == ignoreId || !existing.isActive()
+                    || existing.getEndMs() == null) {
+                continue;
+            }
+            if (existing.getStudentId().equalsIgnoreCase(candidate.getStudentId())
+                    && existing.overlapsInTime(candidate)) {
+                throw new OverlapConflictException("You already have a booking for that time.");
+            }
+        }
+    }
+
+    private Booking findActiveBooking(String labId, int seatNumber) {
+        if (labId == null) {
+            return null;
+        }
+        Booking latest = null;
+        for (Booking booking : bookings) {
+            if (booking.isActive() && booking.getLabId().equalsIgnoreCase(labId)
+                    && booking.getSeatNumber() == seatNumber) {
+                if (latest == null || booking.getCreatedMs() >= latest.getCreatedMs()) {
+                    latest = booking;
+                }
+            }
+        }
+        return latest;
+    }
+
+    private int activeBookingCountForLab(String labId) {
+        int count = 0;
+        for (Booking booking : bookings) {
+            if (booking.isActive() && booking.getLabId().equalsIgnoreCase(labId)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private void refreshSeatCache(String labId, int seatNumber) {
+        Lab lab = findLab(labId);
+        Seat seat = lab == null ? null : lab.findSeat(seatNumber);
+        if (seat == null) {
+            return;
+        }
+        Booking active = findActiveBooking(labId, seatNumber);
+        if (active != null) {
+            seat.syncCache(active.getStudentId(), active.getRecordedAt());
+        } else {
+            seat.clearCache();
+        }
+    }
+
+    private String formatTimestamp(long epochMs) {
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMs), clock.getZone())
+                .withNano(0).toString();
+    }
+
+    private long parseTimestamp(String value) {
+        if (value == null || value.isEmpty()) {
+            return clock.instant().toEpochMilli();
+        }
+        try {
+            return LocalDateTime.parse(value).atZone(clock.getZone()).toInstant().toEpochMilli();
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException("Invalid reservation time.");
+        }
+    }
+
+    private long nextId() {
+        return ++memoryIdSequence;
+    }
+
+    private BookingRecord toRecord(Booking booking) {
+        return new BookingRecord(booking.getId(), booking.getLabId(), booking.getSeatNumber(),
+                booking.getStudentId(), booking.getStartMs(), booking.getEndMs(),
+                booking.getState().name(), booking.getCreatedMs(), booking.getDecidedMs(),
+                booking.getNote(), booking.getRecordedAt());
+    }
+
+    private void mirrorLab(Lab lab) {
+        if (labRepository == null) {
+            return;
+        }
+        try {
+            labRepository.upsert(toLabRecord(lab));
+        } catch (Exception exception) {
+            throw new IllegalStateException("Could not save the lab change.", exception);
+        }
+    }
+
+    private LabRecord toLabRecord(Lab lab) {
+        List<SeatRecord> seats = new ArrayList<>();
+        for (Seat seat : lab.getSeats()) {
+            seats.add(new SeatRecord(seat.getNumber(), seat.isUnderMaintenance()
+                    ? SeatRecord.MAINTENANCE : SeatRecord.AVAILABLE));
+        }
+        return new LabRecord(lab.getId(), lab.getName(), lab.getZoneId(), seats);
+    }
+
+    private Lab requireLab(String labId) {
+        Lab lab = findLab(labId);
+        if (lab == null) {
+            throw new IllegalArgumentException("That lab was not found.");
+        }
+        return lab;
     }
 
     Lab loadLab(String id, String name, int seatCount) {
@@ -264,17 +547,19 @@ public class ReservationService {
     }
 
     void loadReservation(String labId, int seatNumber, String studentId, String reservedAt) {
-        Seat seat = findSeat(labId, seatNumber);
-        if (seat == null || getReservationCount(studentId) >= MAX_RESERVATIONS_PER_STUDENT
-                || !seat.reserve(studentId)) {
+        Lab lab = findLab(labId);
+        Seat seat = lab == null ? null : lab.findSeat(seatNumber);
+        if (lab == null || seat == null || studentId == null
+                || getReservationCount(studentId) >= MAX_RESERVATIONS_PER_STUDENT
+                || findActiveBooking(lab.getId(), seatNumber) != null) {
             throw new IllegalArgumentException("Invalid or duplicate seat reservation.");
         }
-        seat.setReservedAt(reservedAt);
-    }
-
-    private Seat findSeat(String labId, int seatNumber) {
-        Lab lab = findLab(labId);
-        return lab == null ? null : lab.findSeat(seatNumber);
+        long created = parseTimestamp(reservedAt);
+        Booking booking = new Booking(nextId(), lab.getId(), seatNumber, studentId,
+                created, null, BookingState.RESERVED, created);
+        booking.setRecordedAt(reservedAt == null || reservedAt.isEmpty() ? null : reservedAt);
+        bookings.add(booking);
+        refreshSeatCache(lab.getId(), seatNumber);
     }
 
     private void validateLab(String name, int seatCount) {
