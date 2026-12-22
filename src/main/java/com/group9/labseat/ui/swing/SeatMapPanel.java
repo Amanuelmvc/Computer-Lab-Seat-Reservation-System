@@ -37,6 +37,8 @@ class SeatMapPanel extends JPanel {
     private static final Color TAKEN_BG = new Color(0xFCE8E6);
     private static final Color TAKEN_EDGE = new Color(0xC62828);
     private static final Color SELECT_EDGE = new Color(0x1A237E);
+    private static final Color MAINT_BG = new Color(0xECEFF1);
+    private static final Color MAINT_EDGE = new Color(0x546E7A);
 
     private final transient AccountService accounts;
     private final JPanel grid = new JPanel(new GridLayout(0, 10, 5, 5));
@@ -95,23 +97,30 @@ class SeatMapPanel extends JPanel {
                         + ": " + reserved + " of " + lab.getSeatCount()
                         + " seats reserved");
         legend.setText(myStudentId == null
-                ? "Green = available, red = reserved (hover to see the owner)"
-                : "Green = available, amber = yours, red = reserved by another student");
+                ? "Green = available, red = reserved (hover to see the owner), ! = maintenance"
+                : "Green = available, amber = yours, red = reserved, ! = maintenance");
         grid.revalidate();
         grid.repaint();
     }
 
     private JLabel buildChip(Seat seat) {
-        JLabel chip = new JLabel(String.valueOf(seat.getNumber()), JLabel.CENTER);
+        String marker = seat.isUnderMaintenance() ? " !"
+                : seat.isReserved() ? " x" : "";
+        JLabel chip = new JLabel(seat.getNumber() + marker, JLabel.CENTER);
         chip.setOpaque(true);
         chip.setPreferredSize(new Dimension(52, 30));
         chip.setFont(chip.getFont().deriveFont(Font.BOLD, 12f));
         paintChip(chip, seat, false);
+        boolean adminViewer = myStudentId == null;
         String owner = seat.isReserved() ? ownerName(seat.getStudentId()) : null;
         chip.setToolTipText(seat.isReserved()
-                ? "Seat " + seat.getNumber() + " - reserved by " + owner
-                        + " (" + seat.getStudentId() + ")"
-                : "Seat " + seat.getNumber() + " - available");
+                ? (adminViewer
+                        ? "Seat " + seat.getNumber() + " - reserved by " + owner
+                                + " (" + seat.getStudentId() + ")"
+                        : "Seat " + seat.getNumber() + " - Reserved")
+                : seat.isUnderMaintenance()
+                        ? "Seat " + seat.getNumber() + " - Maintenance"
+                        : "Seat " + seat.getNumber() + " - Available");
         chip.addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent event) {
@@ -138,7 +147,10 @@ class SeatMapPanel extends JPanel {
     private void paintChip(JLabel chip, Seat seat, boolean isSelected) {
         Color edge;
         Color background;
-        if (!seat.isReserved()) {
+        if (seat.isUnderMaintenance()) {
+            edge = MAINT_EDGE;
+            background = MAINT_BG;
+        } else if (!seat.isReserved()) {
             edge = FREE_EDGE;
             background = FREE_BG;
         } else if (myStudentId != null

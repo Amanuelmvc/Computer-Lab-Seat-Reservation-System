@@ -8,6 +8,10 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
@@ -18,8 +22,9 @@ import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTextField;
 
-/** Student workspace: seat map, reserving, cancelling, moving, password. */
+/** Student workspace: seat map, slot booking, check-in, cancelling, password. */
 class StudentPanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
@@ -30,9 +35,11 @@ class StudentPanel extends JPanel {
 
     private final JComboBox<Lab> labBox = new JComboBox<>();
     private final SeatMapPanel seatMap;
-    private final DefaultListModel<ReservationService.ReservationView> myModel =
-            new DefaultListModel<>();
-    private final JList<ReservationService.ReservationView> myList = new JList<>(myModel);
+    private final JTextField dateField = new JTextField("2026-01-01", 8);
+    private final JComboBox<String> startBox = new JComboBox<>();
+    private final JComboBox<String> endBox = new JComboBox<>();
+    private final DefaultListModel<Booking> myModel = new DefaultListModel<>();
+    private final JList<Booking> myList = new JList<>(myModel);
     private final JLabel hint = new JLabel(" ");
 
     private boolean syncing;
@@ -57,7 +64,7 @@ class StudentPanel extends JPanel {
             return label;
         });
 
-        // Left column: lab selector, seat map, seat actions.
+        // Left column: lab selector, seat map, slot picker, seat actions.
         JPanel left = new JPanel();
         left.setLayout(new javax.swing.BoxLayout(left, javax.swing.BoxLayout.Y_AXIS));
         JPanel labRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
@@ -71,26 +78,45 @@ class StudentPanel extends JPanel {
         hint.setForeground(new Color(0x0D47A1));
         left.add(hint);
 
+        JPanel slotRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        slotRow.add(new JLabel("Date (YYYY-MM-DD):"));
+        slotRow.add(dateField);
+        slotRow.add(new JLabel("From:"));
+        slotRow.add(startBox);
+        slotRow.add(new JLabel("To:"));
+        slotRow.add(endBox);
+        for (int minute = 6 * 60; minute <= 22 * 60; minute += 30) {
+            String value = String.format("%02d:%02d", minute / 60, minute % 60);
+            startBox.addItem(value);
+            endBox.addItem(value);
+        }
+        startBox.setSelectedItem("09:00");
+        endBox.setSelectedItem("10:00");
+        left.add(slotRow);
+
         JPanel seatButtons = new JPanel(new GridLayout(0, 1, 4, 4));
-        JButton reserve = new JButton("Reserve selected seat");
-        JButton reserveFree = new JButton("Reserve first free seat");
-        JButton cancelHere = new JButton("Cancel my reservation here");
-        reserve.addActionListener(event -> reserveSelected());
-        reserveFree.addActionListener(event -> reserveFirstFree());
+        JButton bookSelected = new JButton("Book selected seat for that window");
+        JButton bookFirstFree = new JButton("Book first free seat for that window");
+        JButton bookNow = new JButton("Book now (60-minute walk-in)");
+        JButton cancelHere = new JButton("Cancel my booking for this seat");
+        bookSelected.addActionListener(event -> bookSelected());
+        bookFirstFree.addActionListener(event -> bookFirstFree());
+        bookNow.addActionListener(event -> bookNow());
         cancelHere.addActionListener(event -> cancelHere());
-        seatButtons.add(reserve);
-        seatButtons.add(reserveFree);
+        seatButtons.add(bookSelected);
+        seatButtons.add(bookFirstFree);
+        seatButtons.add(bookNow);
         seatButtons.add(cancelHere);
         left.add(seatButtons);
 
-        // Right column: my reservations.
+        // Right column: my bookings.
         JPanel right = new JPanel(new BorderLayout(0, 6));
-        right.setPreferredSize(new Dimension(360, 0));
-        JLabel mineTitle = new JLabel("My reservations");
+        right.setPreferredSize(new Dimension(380, 0));
+        JLabel mineTitle = new JLabel("My bookings");
         mineTitle.setFont(mineTitle.getFont().deriveFont(Font.BOLD, 13f));
         right.add(mineTitle, BorderLayout.NORTH);
         myList.setCellRenderer((list, value, index, isSelected, focus) -> {
-            JLabel label = new JLabel(value.describe());
+            JLabel label = new JLabel(reservations.describeBooking(value));
             label.setOpaque(true);
             if (isSelected) {
                 label.setBackground(new Color(0xDCEBFA));
@@ -100,14 +126,20 @@ class StudentPanel extends JPanel {
         right.add(new JScrollPane(myList), BorderLayout.CENTER);
 
         JPanel listButtons = new JPanel(new GridLayout(0, 1, 4, 4));
-        JButton cancelFromList = new JButton("Cancel selected reservation");
-        JButton move = new JButton("Move selected reservation to another seat...");
+        JButton checkIn = new JButton("Check in");
+        JButton checkOut = new JButton("Check out");
+        JButton reschedule = new JButton("Reschedule / extend...");
+        JButton cancelFromList = new JButton("Cancel selected booking");
         JButton password = new JButton("Change my password");
+        checkIn.addActionListener(event -> checkIn());
+        checkOut.addActionListener(event -> checkOut());
+        reschedule.addActionListener(event -> rescheduleDialog());
         cancelFromList.addActionListener(event -> cancelFromList());
-        move.addActionListener(event -> toggleMove());
         password.addActionListener(event -> shell.changePasswordDialog(student));
+        listButtons.add(checkIn);
+        listButtons.add(checkOut);
+        listButtons.add(reschedule);
         listButtons.add(cancelFromList);
-        listButtons.add(move);
         listButtons.add(password);
         right.add(listButtons, BorderLayout.SOUTH);
 
@@ -141,47 +173,107 @@ class StudentPanel extends JPanel {
                 : "Seat " + seat.getNumber() + " (free) is selected.");
     }
 
-    private void reserveSelected() {
+    private boolean readWindow() {
+        try {
+            LocalDate.parse(dateField.getText().trim());
+        } catch (DateTimeParseException exception) {
+            shell.flashError("Use the YYYY-MM-DD format for the date.");
+            return false;
+        }
+        return true;
+    }
+
+    private void bookSeat(int seatNumber, boolean askConfirm) {
+        Lab lab = seatMap.getLab();
+        if (lab == null) {
+            shell.flashError("Add a lab first (the administrator manages labs).");
+            return;
+        }
+        if (!readWindow()) {
+            return;
+        }
+        try {
+            LocalDate date = LocalDate.parse(dateField.getText().trim());
+            LocalTime start = LocalTime.parse((String) startBox.getSelectedItem());
+            LocalTime end = LocalTime.parse((String) endBox.getSelectedItem());
+            if (askConfirm) {
+                int choice = JOptionPane.showConfirmDialog(this,
+                        "Book seat " + seatNumber + " in " + lab.getName() + " on " + date
+                                + " " + start + "-" + end + "?",
+                        "Confirm booking", JOptionPane.OK_CANCEL_OPTION,
+                        JOptionPane.QUESTION_MESSAGE);
+                if (choice != JOptionPane.OK_OPTION) {
+                    return;
+                }
+            }
+            Booking booking = reservations.bookSlot(lab.getId(), seatNumber, student.getId(),
+                    date.atTime(start), date.atTime(end));
+            shell.persist();
+            refresh();
+            shell.flash("Booked seat " + seatNumber + " (" + booking.getState() + ").");
+        } catch (IllegalArgumentException | com.group9.labseat.repo.OverlapConflictException
+                exception) {
+            shell.flashError(exception.getMessage());
+        }
+    }
+
+    private void bookSelected() {
         Seat seat = seatMap.getSelectedSeat();
         Lab lab = seatMap.getLab();
         if (lab == null || seat == null) {
             shell.flashError("Click a seat in the map first.");
             return;
         }
-        if (reservations.reserveSeat(lab.getId(), seat.getNumber(), student.getId())) {
-            shell.persist();
-            refresh();
-            shell.flash("Seat " + seat.getNumber() + " reserved in " + lab.getName() + ".");
-        } else {
-            shell.flashError(reservations.reservationBlocker(lab.getId(),
-                    seat.getNumber(), student.getId()));
-        }
+        bookSeat(seat.getNumber(), true);
     }
 
-    private void reserveFirstFree() {
+    private void bookFirstFree() {
         Lab lab = seatMap.getLab();
         if (lab == null) {
             shell.flashError("Add a lab first (the administrator manages labs).");
             return;
         }
-        int suggested = reservations.findFirstAvailableSeat(lab.getId());
-        if (suggested == 0) {
-            shell.flashError("Every seat in " + lab.getName() + " is reserved.");
+        if (!readWindow()) {
             return;
         }
-        int choice = JOptionPane.showConfirmDialog(this,
-                "Reserve seat " + suggested + " in " + lab.getName() + "?",
-                "First free seat", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) {
+        try {
+            LocalDate date = LocalDate.parse(dateField.getText().trim());
+            LocalTime start = LocalTime.parse((String) startBox.getSelectedItem());
+            LocalTime end = LocalTime.parse((String) endBox.getSelectedItem());
+            int suggested = reservations.findFirstFreeSeatForWindow(lab.getId(),
+                    date.atTime(start), date.atTime(end));
+            if (suggested == 0) {
+                shell.flashError("No seat is free for that window. Try the waitlist.");
+                return;
+            }
+            bookSeat(suggested, true);
+        } catch (DateTimeParseException exception) {
+            shell.flashError("Use the HH:MM format for the times.");
+        }
+    }
+
+    private void bookNow() {
+        Lab lab = seatMap.getLab();
+        Seat seat = seatMap.getSelectedSeat();
+        if (lab == null) {
+            shell.flashError("Add a lab first (the administrator manages labs).");
             return;
         }
-        if (reservations.reserveSeat(lab.getId(), suggested, student.getId())) {
+        try {
+            int seatNumber = seat != null ? seat.getNumber()
+                    : reservations.findFirstAvailableSeat(lab.getId());
+            if (seatNumber == 0) {
+                shell.flashError("No seat is free right now.");
+                return;
+            }
+            Booking booking = reservations.bookNow(lab.getId(), seatNumber, student.getId(),
+                    60);
             shell.persist();
             refresh();
-            shell.flash("Seat " + suggested + " reserved in " + lab.getName() + ".");
-        } else {
-            shell.flashError(reservations.reservationBlocker(lab.getId(), suggested,
-                    student.getId()));
+            shell.flash("Walk-in booked: seat " + seatNumber + " for 60 minutes.");
+        } catch (IllegalArgumentException | com.group9.labseat.repo.OverlapConflictException
+                exception) {
+            shell.flashError(exception.getMessage());
         }
     }
 
@@ -192,28 +284,147 @@ class StudentPanel extends JPanel {
             shell.flashError("Click a seat in the map first.");
             return;
         }
-        if (reservations.cancelReservation(lab.getId(), seat.getNumber(), student.getId())) {
+        Booking booking = bookingFor(lab.getId(), seat.getNumber());
+        if (booking == null) {
+            shell.flashError("You do not have a booking for that seat.");
+            return;
+        }
+        cancelBooking(booking);
+    }
+
+    private Booking bookingFor(String labId, int seatNumber) {
+        for (Booking booking : reservations.getBookings()) {
+            if (booking.isActive() && booking.holdsSeat(labId, seatNumber)
+                    && booking.getStudentId().equalsIgnoreCase(student.getId())) {
+                return booking;
+            }
+        }
+        return null;
+    }
+
+    private Booking selectedBooking() {
+        Booking booking = myList.getSelectedValue();
+        if (booking == null) {
+            shell.flashError("Select one of your bookings in the list first.");
+        }
+        return booking;
+    }
+
+    private void checkIn() {
+        Booking booking = selectedBooking();
+        if (booking == null) {
+            return;
+        }
+        try {
+            reservations.checkIn(booking.getId(), student.getId());
             shell.persist();
             refresh();
-            shell.flash("Reservation cancelled for seat " + seat.getNumber() + ".");
-        } else {
-            shell.flashError("You do not have a reservation for that seat.");
+            shell.flash("Checked in. The seat is yours - enjoy!");
+        } catch (IllegalArgumentException exception) {
+            shell.flashError(exception.getMessage());
         }
     }
 
-    private void cancelFromList() {
-        ReservationService.ReservationView view = myList.getSelectedValue();
-        if (view == null) {
-            shell.flashError("Select one of your reservations in the list first.");
+    private void checkOut() {
+        Booking booking = selectedBooking();
+        if (booking == null) {
             return;
         }
-        if (reservations.cancelReservation(view.labId(), view.seatNumber(),
-                student.getId())) {
+        try {
+            reservations.checkOut(booking.getId(), student.getId());
             shell.persist();
             refresh();
-            shell.flash("Reservation cancelled.");
-        } else {
-            shell.flashError("That reservation could not be cancelled.");
+            shell.flash("Checked out. The remaining time is free again.");
+        } catch (IllegalArgumentException exception) {
+            shell.flashError(exception.getMessage());
+        }
+    }
+
+    private void rescheduleDialog() {
+        Booking booking = selectedBooking();
+        if (booking == null) {
+            return;
+        }
+        JTextField newDate = new JTextField(dateField.getText(), 10);
+        JTextField newStart = new JTextField((String) startBox.getSelectedItem(), 6);
+        JTextField newEnd = new JTextField((String) endBox.getSelectedItem(), 6);
+        JPanel form = new JPanel(new GridLayout(0, 2, 6, 4));
+        form.add(new JLabel("New date (YYYY-MM-DD):"));
+        form.add(newDate);
+        form.add(new JLabel("New start (HH:MM):"));
+        form.add(newStart);
+        form.add(new JLabel("New end (HH:MM):"));
+        form.add(newEnd);
+        form.add(new JLabel("(end before start = shorten)"));
+        form.add(new JLabel(" "));
+        int choice = JOptionPane.showConfirmDialog(this, form, "Reschedule booking "
+                + booking.getId(), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (choice != JOptionPane.OK_OPTION) {
+            return;
+        }
+        try {
+            LocalDate date = LocalDate.parse(newDate.getText().trim());
+            LocalTime start = LocalTime.parse(newStart.getText().trim());
+            LocalTime end = LocalTime.parse(newEnd.getText().trim());
+            if (date.atTime(start).equals(bookingStartLocal(booking))
+                    && date.atTime(end).equals(bookingEndLocal(booking))) {
+                shell.flashError("That is already the booked time - pick another.");
+                return;
+            }
+            if (date.atTime(end).isAfter(bookingEndLocal(booking))) {
+                reservations.extendBooking(booking.getId(), student.getId(), date.atTime(end));
+            } else {
+                reservations.rescheduleBooking(booking.getId(), student.getId(),
+                        date.atTime(start), date.atTime(end));
+            }
+            shell.persist();
+            refresh();
+            shell.flash("Booking updated.");
+        } catch (DateTimeParseException exception) {
+            shell.flashError("Use the YYYY-MM-DD and HH:MM formats.");
+        } catch (IllegalArgumentException | com.group9.labseat.repo.OverlapConflictException
+                exception) {
+            shell.flashError(exception.getMessage());
+        }
+    }
+
+    private java.time.LocalDateTime bookingStartLocal(Booking booking) {
+        Lab lab = reservations.findLab(booking.getLabId());
+        return java.time.LocalDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(booking.getStartMs()),
+                java.time.ZoneId.of(lab == null ? "Africa/Addis_Ababa" : lab.getZoneId()));
+    }
+
+    private java.time.LocalDateTime bookingEndLocal(Booking booking) {
+        Lab lab = reservations.findLab(booking.getLabId());
+        return java.time.LocalDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(booking.getEndMs()),
+                java.time.ZoneId.of(lab == null ? "Africa/Addis_Ababa" : lab.getZoneId()));
+    }
+
+    private void cancelFromList() {
+        Booking booking = selectedBooking();
+        if (booking == null) {
+            return;
+        }
+        cancelBooking(booking);
+    }
+
+    private void cancelBooking(Booking booking) {
+        int choice = JOptionPane.showConfirmDialog(this,
+                "Cancel this booking? Early cancellations are free, late ones are marked.",
+                "Confirm cancellation", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
+        if (choice != JOptionPane.OK_OPTION) {
+            return;
+        }
+        try {
+            reservations.cancelBooking(booking.getId(), student.getId(), false, null);
+            shell.persist();
+            refresh();
+            shell.flash("Booking cancelled (" + booking.getState() + ").");
+        } catch (IllegalArgumentException exception) {
+            shell.flashError(exception.getMessage());
         }
     }
 
@@ -224,13 +435,13 @@ class StudentPanel extends JPanel {
             shell.flash("Moving cancelled.");
             return;
         }
-        ReservationService.ReservationView view = myList.getSelectedValue();
-        if (view == null) {
-            shell.flashError("Select one of your reservations in the list first.");
+        Booking booking = selectedBooking();
+        if (booking == null) {
             return;
         }
-        moving = view;
-        setHint("Moving " + view.describe() + " - click the target seat in the map "
+        moving = new ReservationService.ReservationView(booking.getLabId(),
+                booking.getLabId(), booking.getSeatNumber(), null);
+        setHint("Moving booking " + booking.getId() + " - click the target seat in the map "
                 + "(switch labs if you like). Click the button again to stop.");
     }
 
@@ -257,10 +468,15 @@ class StudentPanel extends JPanel {
 
         seatMap.showLab((Lab) labBox.getSelectedItem());
         myModel.clear();
-        List<ReservationService.ReservationView> mine =
-                reservations.findReservationsFor(student.getId());
-        for (ReservationService.ReservationView view : mine) {
-            myModel.addElement(view);
+        List<Booking> mine = new ArrayList<>();
+        for (Booking booking : reservations.getBookings()) {
+            if (booking.isActive()
+                    && booking.getStudentId().equalsIgnoreCase(student.getId())) {
+                mine.add(booking);
+            }
+        }
+        for (Booking booking : mine) {
+            myModel.addElement(booking);
         }
         moving = null;
         setHint(" ");

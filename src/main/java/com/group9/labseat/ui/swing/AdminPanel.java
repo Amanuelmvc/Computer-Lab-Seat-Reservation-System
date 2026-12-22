@@ -34,7 +34,6 @@ class AdminPanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
     private final LabSeatGui shell;
-    private final transient Admin admin;
     private final transient ReservationService reservations;
 
     private final JTabbedPane tabs = new JTabbedPane();
@@ -68,7 +67,6 @@ class AdminPanel extends JPanel {
 
     AdminPanel(LabSeatGui shell, Admin admin) {
         this.shell = shell;
-        this.admin = admin;
         this.reservations = shell.reservations();
         this.labSeatMap = new SeatMapPanel(shell.accounts(), null);
         this.cancelMap = new SeatMapPanel(shell.accounts(), null);
@@ -98,7 +96,7 @@ class AdminPanel extends JPanel {
             return label;
         });
         labList.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) {
+            if (!event.getValueIsAdjusting() && !syncing) {
                 labSeatMap.showLab(labList.getSelectedValue());
             }
         });
@@ -117,16 +115,28 @@ class AdminPanel extends JPanel {
         JButton remove = new JButton("Remove selected lab");
         JButton addSeats = new JButton("Add seats to selected lab...");
         JButton removeSeats = new JButton("Remove free seats at the end...");
+        JButton weeklyBlock = new JButton("Add a weekly class block...");
+        JButton emergency = new JButton("Emergency lab closure...");
+        JButton strikes = new JButton("Reset a student's strikes...");
+        JButton audit = new JButton("View the audit log");
         addLab.addActionListener(event -> addLabDialog());
         rename.addActionListener(event -> renameLabDialog());
         remove.addActionListener(event -> removeLab());
         addSeats.addActionListener(event -> addSeatsDialog());
         removeSeats.addActionListener(event -> removeSeatsDialog());
+        weeklyBlock.addActionListener(event -> weeklyBlockDialog());
+        emergency.addActionListener(event -> emergencyDialog());
+        strikes.addActionListener(event -> resetStrikesDialog());
+        audit.addActionListener(event -> auditDialog());
         buttons.add(addLab);
         buttons.add(rename);
         buttons.add(remove);
         buttons.add(addSeats);
         buttons.add(removeSeats);
+        buttons.add(weeklyBlock);
+        buttons.add(emergency);
+        buttons.add(strikes);
+        buttons.add(audit);
         left.add(buttons, BorderLayout.SOUTH);
 
         panel.add(left, BorderLayout.WEST);
@@ -176,7 +186,11 @@ class AdminPanel extends JPanel {
         }
         String name = JOptionPane.showInputDialog(shell, "New name for lab "
                 + lab.getId() + ":", lab.getName());
-        if (name == null || name.trim().isEmpty()) {
+        if (name == null) {
+            return;
+        }
+        if (name.trim().isEmpty()) {
+            shell.flashError("Enter a lab name.");
             return;
         }
         try {
@@ -200,13 +214,18 @@ class AdminPanel extends JPanel {
         if (choice != JOptionPane.OK_OPTION) {
             return;
         }
-        if (reservations.removeLab(lab.getId())) {
-            shell.persist();
-            refresh();
-            shell.flash("Lab " + lab.getId() + " removed.");
-        } else {
-            shell.flashError("The lab still has " + reservations.getReservedSeatCount(lab.getId())
-                    + " reservation(s). Cancel them first.");
+        try {
+            if (reservations.removeLab(lab.getId())) {
+                shell.persist();
+                refresh();
+                shell.flash("Lab " + lab.getId() + " removed.");
+            } else {
+                shell.flashError("The lab still has "
+                        + reservations.getReservedSeatCount(lab.getId())
+                        + " active booking(s). Cancel them first.");
+            }
+        } catch (IllegalArgumentException exception) {
+            shell.flashError(exception.getMessage());
         }
     }
 
@@ -216,7 +235,8 @@ class AdminPanel extends JPanel {
             return;
         }
         Integer count = askNumber("Add seats", "How many seats to add to lab "
-                + lab.getId() + ":", 1, 100, 2);
+                + lab.getId() + ":", 1,
+                Math.max(1, ReservationService.MAX_SEATS_PER_LAB - lab.getSeatCount()), 2);
         if (count == null) {
             return;
         }
@@ -237,24 +257,126 @@ class AdminPanel extends JPanel {
             return;
         }
         Integer count = askNumber("Remove seats", "How many seats to remove from lab "
-                + lab.getId() + ":", 1, lab.getSeatCount(), 1);
+                + lab.getId() + ":", 1, Math.max(1, lab.getSeatCount() - 1), 1);
         if (count == null) {
             return;
         }
-        if (reservations.removeSeats(lab.getId(), count)) {
-            shell.persist();
-            refresh();
-            shell.flash("Lab " + lab.getId() + " now has " + lab.getSeatCount() + " seats.");
-        } else {
-            shell.flashError("Those seats include reservations. Cancel them first.");
+        try {
+            if (reservations.removeSeats(lab.getId(), count)) {
+                shell.persist();
+                refresh();
+                shell.flash("Lab " + lab.getId() + " now has " + lab.getSeatCount()
+                        + " seats.");
+            } else {
+                shell.flashError("Those seats include bookings. Cancel them first.");
+            }
+        } catch (IllegalArgumentException exception) {
+            shell.flashError(exception.getMessage());
         }
     }
 
+    private void weeklyBlockDialog() {
+        Lab lab = chosenLab();
+        if (lab == null) {
+            return;
+        }
+        String[] days = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY",
+            "SATURDAY", "SUNDAY"};
+        JComboBox<String> dayBox = new JComboBox<>(days);
+        JTextField reason = new JTextField("Class session", 18);
+        JTextField from = new JTextField("480", 6);
+        JTextField to = new JTextField("600", 6);
+        JPanel form = new JPanel(new GridLayout(0, 2, 6, 4));
+        form.add(new JLabel("Lab:"));
+        form.add(new JLabel(lab.getId() + " - " + lab.getName()));
+        form.add(new JLabel("Weekday:"));
+        form.add(dayBox);
+        form.add(new JLabel("Start minute of day:"));
+        form.add(from);
+        form.add(new JLabel("End minute of day:"));
+        form.add(to);
+        form.add(new JLabel("Reason:"));
+        form.add(reason);
+        int choice = JOptionPane.showConfirmDialog(shell, form,
+                "Weekly block", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (choice != JOptionPane.OK_OPTION) {
+            return;
+        }
+        try {
+            reservations.addRecurringBlock(lab.getId(), reason.getText().trim(),
+                    java.time.DayOfWeek.valueOf((String) dayBox.getSelectedItem()),
+                    Integer.parseInt(from.getText().trim()),
+                    Integer.parseInt(to.getText().trim()));
+            shell.persist();
+            refresh();
+            shell.flash("Weekly block saved for " + lab.getId() + ".");
+        } catch (IllegalArgumentException exception) {
+            shell.flashError(exception.getMessage());
+        }
+    }
+
+    private void emergencyDialog() {
+        Lab lab = chosenLab();
+        if (lab == null) {
+            return;
+        }
+        String reason = JOptionPane.showInputDialog(shell,
+                "Emergency closure of " + lab.getId() + " - reason:", "Emergency closure",
+                JOptionPane.WARNING_MESSAGE);
+        if (reason == null || reason.trim().isEmpty()) {
+            return;
+        }
+        reservations.addClosure(lab.getId(), reason.trim(),
+                java.time.Instant.now(), java.time.Instant.now().plusSeconds(86_400L));
+        shell.persist();
+        refresh();
+        shell.flash(lab.getId() + " is closed for 24 hours; conflicting bookings were"
+                + " cancelled without penalty.");
+    }
+
+    private void resetStrikesDialog() {
+        String id = JOptionPane.showInputDialog(shell,
+                "Reset the no-show strikes of student ID:", "Reset strikes",
+                JOptionPane.QUESTION_MESSAGE);
+        if (id == null || id.trim().isEmpty()) {
+            return;
+        }
+        reservations.waiveStrikes(id.trim());
+        shell.persist();
+        refresh();
+        shell.flash("Strikes reset for " + id.trim() + ".");
+    }
+
+    private void auditDialog() {
+        StringBuilder text = new StringBuilder();
+        var entries = reservations.getAuditTrail();
+        int first = Math.max(0, entries.size() - 40);
+        for (int index = first; index < entries.size(); index++) {
+            var entry = entries.get(index);
+            text.append(java.time.LocalDateTime.ofInstant(
+                            java.time.Instant.ofEpochMilli(entry.atMs()),
+                            java.time.ZoneId.systemDefault()))
+                    .append("  ").append(entry.actor()).append(' ')
+                    .append(entry.action()).append(": ").append(entry.detail()).append('\n');
+        }
+        javax.swing.JTextArea area = new javax.swing.JTextArea(text.toString(), 20, 60);
+        area.setEditable(false);
+        JOptionPane.showMessageDialog(shell, new javax.swing.JScrollPane(area),
+                "Audit log (latest 40)", JOptionPane.PLAIN_MESSAGE);
+    }
+
     private Integer askNumber(String title, String text, int min, int max, int initial) {
-        JSpinner spinner = new JSpinner(new SpinnerNumberModel(initial, min, max, 1));
-        int choice = JOptionPane.showConfirmDialog(shell, spinner, title,
+        JPanel panel = new JPanel(new BorderLayout(6, 6));
+        panel.add(new JLabel(text), BorderLayout.NORTH);
+        panel.add(new JSpinner(new SpinnerNumberModel(initial, min, max, 1)),
+                BorderLayout.CENTER);
+        int choice = JOptionPane.showConfirmDialog(shell, panel, title,
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        return choice == JOptionPane.OK_OPTION ? (Integer) spinner.getValue() : null;
+        if (choice != JOptionPane.OK_OPTION) {
+            return null;
+        }
+        java.awt.Component spinner = panel.getComponent(1);
+        return (Integer) ((JSpinner) spinner).getValue();
     }
 
     // ------------------------------------------------------------- students
@@ -546,11 +668,22 @@ class AdminPanel extends JPanel {
     void refresh() {
         syncing = true;
 
+        Lab keepLab = labList.getSelectedValue();
         labModel.clear();
         for (Lab lab : reservations.getLabs()) {
             labModel.addElement(lab);
         }
-        if (!labModel.isEmpty()) {
+        boolean restored = false;
+        if (keepLab != null) {
+            for (int index = 0; index < labModel.size(); index++) {
+                if (labModel.get(index).getId().equals(keepLab.getId())) {
+                    labList.setSelectedIndex(index);
+                    restored = true;
+                    break;
+                }
+            }
+        }
+        if (!restored && !labModel.isEmpty()) {
             labList.setSelectedIndex(0);
         }
         labSeatMap.showLab(labList.getSelectedValue());

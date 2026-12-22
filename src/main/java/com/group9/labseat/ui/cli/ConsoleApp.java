@@ -3,14 +3,24 @@ package com.group9.labseat.ui.cli;
 import com.group9.labseat.*;
 
 import com.group9.labseat.repo.AccountRepository;
+import com.group9.labseat.repo.AuditRecord;
+import com.group9.labseat.repo.NotificationRecord;
+import com.group9.labseat.repo.OverlapConflictException;
 
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
@@ -166,6 +176,10 @@ public class ConsoleApp {
 
         User user = result.getUser();
         System.out.println("Welcome, " + user.getName() + ".");
+        if (result.needsPasswordChange()) {
+            System.out.println("An administrator set your password. Choose a new one now.");
+            changePassword(user);
+        }
         if (user instanceof Admin admin) {
             adminMenu(admin);
         } else {
@@ -179,44 +193,278 @@ public class ConsoleApp {
             System.out.println("\nStudent menu");
             System.out.println("1. View labs");
             System.out.println("2. View seats in a lab");
-            System.out.println("3. Reserve a seat");
-            System.out.println("4. Change a reservation");
-            System.out.println("5. Cancel a reservation");
-            System.out.println("6. My reservations");
-            System.out.println("7. Change password");
-            System.out.println("8. Cancel from my reservations");
-            System.out.println("9. Log out");
+            System.out.println("3. Book a seat for a date and time");
+            System.out.println("4. Book now (walk-in)");
+            System.out.println("5. My bookings");
+            System.out.println("6. Reschedule or extend a booking");
+            System.out.println("7. Cancel a booking");
+            System.out.println("8. Check in / check out");
+            System.out.println("9. Join the waitlist");
+            System.out.println("10. My notifications");
+            System.out.println("11. Change password");
+            System.out.println("12. Log out");
             String choice = readLine("Choose an option: ");
             switch (choice) {
-                case "1":
-                    showLabs();
-                    break;
-                case "2":
-                    showSeats();
-                    break;
-                case "3":
-                    reserveSeat(student);
-                    break;
-                case "4":
-                    changeReservation(student);
-                    break;
-                case "5":
-                    cancelOwnReservation(student);
-                    break;
-                case "6":
-                    showMyReservations(student);
-                    break;
-                case "7":
-                    changePassword(student);
-                    break;
-                case "8":
-                    cancelFromMyReservations(student);
-                    break;
-                case "9":
-                    loggedIn = false;
-                    break;
-                default:
-                    System.out.println("Please choose a number from 1 to 9.");
+                case "1" -> showLabs();
+                case "2" -> showSeats(false);
+                case "3" -> bookSlotFlow(student);
+                case "4" -> bookNowFlow(student);
+                case "5" -> myBookings(student);
+                case "6" -> rescheduleOrExtendFlow(student);
+                case "7" -> cancelBookingFlow(student);
+                case "8" -> checkInOutFlow(student);
+                case "9" -> waitlistFlow(student);
+                case "10" -> myNotifications(student);
+                case "11" -> changePassword(student);
+                case "12" -> loggedIn = false;
+                default -> System.out.println("Please choose a number from 1 to 12.");
+            }
+        }
+    }
+
+    private void bookSlotFlow(Student student) throws IOException {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        printSeatMap(lab, accounts, false);
+        int seatNumber = readInteger("Seat number (1-" + lab.getSeatCount()
+                + ", or 0 for the first free seat): ");
+        LocalDate date = readDate("Date (YYYY-MM-DD): ");
+        LocalTime start = readTime("Start (HH:MM): ");
+        LocalTime end = readTime("End (HH:MM): ");
+        try {
+            if (seatNumber == 0) {
+                seatNumber = reservations.findFirstFreeSeatForWindow(lab.getId(),
+                        date.atTime(start), date.atTime(end));
+                if (seatNumber == 0) {
+                    System.out.println("No seat is free for that window.");
+                    return;
+                }
+                System.out.println("First free seat for that window: " + seatNumber);
+            }
+            Booking booking = reservations.bookSlot(lab.getId(), seatNumber, student.getId(),
+                    date.atTime(start), date.atTime(end));
+            saveData();
+            System.out.println("Booked " + describeBooking(booking));
+        } catch (IllegalArgumentException | OverlapConflictException exception) {
+            System.out.println(exception.getMessage());
+        }
+    }
+
+    private void bookNowFlow(Student student) throws IOException {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        printSeatMap(lab, accounts, false);
+        int seatNumber = readInteger("Seat number (1-" + lab.getSeatCount()
+                + ", or 0 for the first free seat): ");
+        int minutes = readInteger("Duration in minutes (" + reservations.policy().getMinSlotMinutes()
+                + "-" + reservations.policy().getMaxSlotMinutes() + "): ");
+        try {
+            if (seatNumber == 0) {
+                seatNumber = reservations.findFirstAvailableSeat(lab.getId());
+                if (seatNumber == 0) {
+                    System.out.println("No seat is free.");
+                    return;
+                }
+                System.out.println("First free seat: " + seatNumber);
+            }
+            Booking booking = reservations.bookNow(lab.getId(), seatNumber, student.getId(),
+                    minutes);
+            saveData();
+            System.out.println("Booked " + describeBooking(booking));
+        } catch (IllegalArgumentException | OverlapConflictException exception) {
+            System.out.println(exception.getMessage());
+        }
+    }
+
+    private void myBookings(Student student) {
+        List<Booking> mine = myActiveBookings(student);
+        if (mine.isEmpty()) {
+            System.out.println("You have no active booking.");
+            return;
+        }
+        for (Booking booking : mine) {
+            System.out.println(describeBooking(booking));
+        }
+    }
+
+    private void rescheduleOrExtendFlow(Student student) throws IOException {
+        Booking booking = pickMyActiveBooking(student);
+        if (booking == null) {
+            return;
+        }
+        System.out.println("1. Reschedule (new date and time)");
+        System.out.println("2. Extend (new end time)");
+        System.out.println("3. Shorten (new end time)");
+        String choice = readLine("Choose an option: ");
+        try {
+            switch (choice) {
+                case "1" -> {
+                    LocalDate date = readDate("New date (YYYY-MM-DD): ");
+                    LocalTime start = readTime("New start (HH:MM): ");
+                    LocalTime end = readTime("New end (HH:MM): ");
+                    reservations.rescheduleBooking(booking.getId(), student.getId(),
+                            date.atTime(start), date.atTime(end));
+                }
+                case "2" -> {
+                    LocalDate date = readDate("New end date (YYYY-MM-DD): ");
+                    LocalTime end = readTime("New end (HH:MM): ");
+                    reservations.extendBooking(booking.getId(), student.getId(),
+                            date.atTime(end));
+                }
+                case "3" -> {
+                    LocalDate date = readDate("New end date (YYYY-MM-DD): ");
+                    LocalTime end = readTime("New end (HH:MM): ");
+                    reservations.shortenBooking(booking.getId(), student.getId(),
+                            date.atTime(end));
+                }
+                default -> {
+                    System.out.println("Nothing changed.");
+                    return;
+                }
+            }
+            saveData();
+            System.out.println("Updated: " + describeBooking(booking));
+        } catch (IllegalArgumentException | OverlapConflictException exception) {
+            System.out.println(exception.getMessage());
+        }
+    }
+
+    private void cancelBookingFlow(Student student) throws IOException {
+        Booking booking = pickMyActiveBooking(student);
+        if (booking == null) {
+            return;
+        }
+        System.out.println(describeBooking(booking));
+        String confirm = readLine("Type YES to cancel this booking: ");
+        if (!confirm.equalsIgnoreCase("YES")) {
+            System.out.println("Nothing was cancelled.");
+            return;
+        }
+        try {
+            reservations.cancelBooking(booking.getId(), student.getId(), false, null);
+            saveData();
+            System.out.println("Cancelled (" + booking.getState().name().toLowerCase()
+                    .replace('_', ' ') + ").");
+        } catch (IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
+        }
+    }
+
+    private void checkInOutFlow(Student student) throws IOException {
+        Booking booking = pickMyActiveBooking(student);
+        if (booking == null) {
+            return;
+        }
+        System.out.println("1. Check in");
+        System.out.println("2. Hold as running late");
+        System.out.println("3. Check out");
+        String choice = readLine("Choose an option: ");
+        try {
+            switch (choice) {
+                case "1" -> reservations.checkIn(booking.getId(), student.getId());
+                case "2" -> reservations.holdAsRunningLate(booking.getId(), student.getId());
+                case "3" -> reservations.checkOut(booking.getId(), student.getId());
+                default -> {
+                    return;
+                }
+            }
+            saveData();
+            System.out.println("Done: " + describeBooking(booking));
+        } catch (IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
+        }
+    }
+
+    private void waitlistFlow(Student student) throws IOException {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        LocalDate date = readDate("Date (YYYY-MM-DD): ");
+        LocalTime start = readTime("Start (HH:MM): ");
+        LocalTime end = readTime("End (HH:MM): ");
+        reservations.joinWaitlist(lab.getId(), student.getId(), date.atTime(start),
+                date.atTime(end));
+        System.out.println("You are on the waitlist for that window.");
+    }
+
+    private void myNotifications(Student student) {
+        List<NotificationRecord> items = reservations.notificationsFor(student.getId());
+        if (items.isEmpty()) {
+            System.out.println("No notifications.");
+            return;
+        }
+        for (NotificationRecord item : items) {
+            System.out.println("- " + item.message());
+        }
+    }
+
+    private List<Booking> myActiveBookings(Student student) {
+        List<Booking> mine = new ArrayList<>();
+        for (Booking booking : reservations.getBookings()) {
+            if (booking.isActive() && booking.getStudentId().equalsIgnoreCase(student.getId())) {
+                mine.add(booking);
+            }
+        }
+        return mine;
+    }
+
+    private Booking pickMyActiveBooking(Student student) throws IOException {
+        List<Booking> mine = myActiveBookings(student);
+        if (mine.isEmpty()) {
+            System.out.println("You have no active booking.");
+            return null;
+        }
+        for (int index = 0; index < mine.size(); index++) {
+            System.out.println((index + 1) + ". " + describeBooking(mine.get(index)));
+        }
+        int choice = readInteger("Number (1-" + mine.size() + ", 0 to stop): ");
+        if (choice < 1 || choice > mine.size()) {
+            return null;
+        }
+        return mine.get(choice - 1);
+    }
+
+    private String describeBooking(Booking booking) {
+        Lab lab = reservations.findLab(booking.getLabId());
+        String zone = lab == null ? ZoneId.systemDefault().getId() : lab.getZoneId();
+        String labName = lab == null ? booking.getLabId() : lab.getName();
+        LocalDateTime start = LocalDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(booking.getStartMs()), ZoneId.of(zone));
+        String window;
+        if (booking.getEndMs() == null) {
+            window = "from " + start + " until cancelled";
+        } else {
+            window = "from " + start + " to " + LocalDateTime.ofInstant(
+                    java.time.Instant.ofEpochMilli(booking.getEndMs()), ZoneId.of(zone));
+        }
+        return "seat " + booking.getSeatNumber() + " in " + labName + " (" + booking.getLabId()
+                + "), " + window + " [" + booking.getState() + ", booking " + booking.getId()
+                + "]";
+    }
+
+    private LocalDate readDate(String prompt) throws IOException {
+        while (true) {
+            String value = readLine(prompt);
+            try {
+                return LocalDate.parse(value);
+            } catch (DateTimeParseException exception) {
+                System.out.println("Use the YYYY-MM-DD format.");
+            }
+        }
+    }
+
+    private LocalTime readTime(String prompt) throws IOException {
+        while (true) {
+            String value = readLine(prompt);
+            try {
+                return LocalTime.parse(value);
+            } catch (DateTimeParseException exception) {
+                System.out.println("Use the HH:MM format.");
             }
         }
     }
@@ -260,14 +508,19 @@ public class ConsoleApp {
             System.out.println("8. View usage report");
             System.out.println("9. Save usage report to a file");
             System.out.println("10. Change password");
-            System.out.println("11. Log out");
+            System.out.println("11. Reset a student's no-show strikes");
+            System.out.println("12. Close a lab (emergency closure)");
+            System.out.println("13. Add a weekly schedule block");
+            System.out.println("14. View the audit log");
+            System.out.println("15. Set booking limits");
+            System.out.println("16. Log out");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
                     showLabs();
                     break;
                 case "2":
-                    showSeats();
+                    showSeats(true);
                     break;
                 case "3":
                     manageLabs();
@@ -294,11 +547,122 @@ public class ConsoleApp {
                     changePassword(admin);
                     break;
                 case "11":
+                    resetStrikesFlow();
+                    break;
+                case "12":
+                    closeLabFlow();
+                    break;
+                case "13":
+                    weeklyBlockFlow();
+                    break;
+                case "14":
+                    auditLogView();
+                    break;
+                case "15":
+                    policyLimitsFlow();
+                    break;
+                case "16":
                     loggedIn = false;
                     break;
                 default:
-                    System.out.println("Please choose a number from 1 to 11.");
+                    System.out.println("Please choose a number from 1 to 16.");
             }
+        }
+    }
+
+    private void resetStrikesFlow() throws IOException {
+        String id = readLine("Student ID: ");
+        reservations.waiveStrikes(id);
+        saveData();
+        System.out.println("Strikes reset for " + id + ".");
+    }
+
+    private void closeLabFlow() throws IOException {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        String reason = readLine("Reason: ");
+        LocalDate startDate = readDate("Closure start date (YYYY-MM-DD): ");
+        LocalTime startTime = readTime("Start (HH:MM): ");
+        LocalDate endDate = readDate("Closure end date (YYYY-MM-DD): ");
+        LocalTime endTime = readTime("End (HH:MM): ");
+        ZoneId zone = ZoneId.of(lab.getZoneId());
+        reservations.addClosure(lab.getId(), reason,
+                startDate.atTime(startTime).atZone(zone).toInstant(),
+                endDate.atTime(endTime).atZone(zone).toInstant());
+        saveData();
+        System.out.println("The lab is closed; conflicting bookings were cancelled"
+                + " without penalty and the students were notified.");
+    }
+
+    private void weeklyBlockFlow() throws IOException {
+        Lab lab = chooseLab();
+        if (lab == null) {
+            return;
+        }
+        String day = readLine("Weekday (MONDAY...SUNDAY): ").trim().toUpperCase();
+        int start = readInteger("Start minute of day (for example 480 for 08:00): ");
+        int end = readInteger("End minute of day (for example 600 for 10:00): ");
+        String reason = readLine("Reason: ");
+        try {
+            reservations.addRecurringBlock(lab.getId(), reason, DayOfWeek.valueOf(day),
+                    start, end);
+            saveData();
+            System.out.println("Weekly block saved.");
+        } catch (IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
+        }
+    }
+
+    private void auditLogView() {
+        List<AuditRecord> trail = reservations.getAuditTrail();
+        if (trail.isEmpty()) {
+            System.out.println("The audit log is empty.");
+            return;
+        }
+        int first = Math.max(0, trail.size() - 20);
+        for (int index = first; index < trail.size(); index++) {
+            AuditRecord entry = trail.get(index);
+            System.out.println(LocalDateTime.ofInstant(
+                    java.time.Instant.ofEpochMilli(entry.atMs()), ZoneId.systemDefault())
+                    + " " + entry.actor() + " " + entry.action() + ": " + entry.detail());
+        }
+    }
+
+    private void policyLimitsFlow() throws IOException {
+        BookingPolicy policy = reservations.policy();
+        System.out.println("Current limits: slot " + policy.getMinSlotMinutes() + "-"
+                + policy.getMaxSlotMinutes() + " minutes, step "
+                + policy.getSlotStepMinutes() + ", advance " + policy.getMaxAdvanceDays()
+                + " days, up to " + policy.getMaxUpcomingBookings() + " upcoming bookings, "
+                + policy.getMaxHoursPerDay() + " hours per day.");
+        policy.setMinSlotMinutes(readNumberOrKeep("Minimum slot minutes",
+                policy.getMinSlotMinutes()));
+        policy.setMaxSlotMinutes(readNumberOrKeep("Maximum slot minutes",
+                policy.getMaxSlotMinutes()));
+        policy.setSlotStepMinutes(readNumberOrKeep("Slot step minutes",
+                policy.getSlotStepMinutes()));
+        policy.setMaxAdvanceDays(readNumberOrKeep("Advance days", policy.getMaxAdvanceDays()));
+        policy.setMaxUpcomingBookings(readNumberOrKeep("Max upcoming bookings",
+                policy.getMaxUpcomingBookings()));
+        policy.setMaxHoursPerDay(readNumberOrKeep("Max hours per day",
+                policy.getMaxHoursPerDay()));
+        reservations.persistPolicy();
+        saveData();
+        System.out.println("Booking limits saved.");
+    }
+
+    private int readNumberOrKeep(String label, int current) throws IOException {
+        String value = readLine(label + " [" + current + "] (Enter keeps): ");
+        if (value.isEmpty()) {
+            return current;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException exception) {
+            System.out.println("Kept " + current + ".");
+            return current;
         }
     }
 
@@ -330,7 +694,7 @@ public class ConsoleApp {
         }
     }
 
-    private void showSeats() {
+    private void showSeats(boolean viewerIsAdmin) {
         Lab lab = chooseLab();
         if (lab == null) {
             return;
@@ -339,6 +703,10 @@ public class ConsoleApp {
     }
 
     public static void printSeatMap(Lab lab, AccountService accounts) {
+        printSeatMap(lab, accounts, true);
+    }
+
+    public static void printSeatMap(Lab lab, AccountService accounts, boolean viewerIsAdmin) {
         System.out.println("Seat map for " + lab.getId() + " - " + lab.getName() + ":");
         List<Seat> seats = lab.getSeats();
         for (int index = 0; index < seats.size(); index++) {
@@ -354,14 +722,7 @@ public class ConsoleApp {
         int reservedCount = 0;
         for (Seat seat : seats) {
             if (seat.isReserved()) {
-                User owner = accounts.findById(seat.getStudentId());
-                if (owner == null) {
-                    System.out.println("Seat " + seat.getNumber()
-                            + " is reserved by an unknown account.");
-                } else {
-                    System.out.println("Seat " + seat.getNumber() + " is reserved by "
-                            + owner.getName() + " (" + owner.getId() + ").");
-                }
+                System.out.println(SeatPrivacy.describe(seat, accounts, viewerIsAdmin) + ".");
                 reservedCount++;
             }
         }

@@ -18,10 +18,10 @@ public final class SeatPrivacy {
         if (viewerIsAdmin) {
             User owner = accounts.findById(seat.getStudentId());
             if (owner != null) {
-                return label + ": Reserved by " + owner.getName()
+                return label + " is reserved by " + owner.getName()
                         + " (" + owner.getId() + ")";
             }
-            return label + ": Reserved by an unknown account";
+            return label + " is reserved by an unknown account";
         }
         return label + ": Reserved";
     }

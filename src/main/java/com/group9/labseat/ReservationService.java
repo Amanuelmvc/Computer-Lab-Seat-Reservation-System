@@ -201,6 +201,17 @@ public class ReservationService {
         return null;
     }
 
+    /** First seat with no active booking overlapping the given local window. */
+    public synchronized int findFirstFreeSeatForWindow(String labId, LocalDateTime startLocal,
+            LocalDateTime endLocal) {
+        Lab lab = findLab(labId);
+        if (lab == null) {
+            return 0;
+        }
+        return firstSeatFreeInWindow(lab, toInstant(lab, startLocal).toEpochMilli(),
+                toInstant(lab, endLocal).toEpochMilli());
+    }
+
     public synchronized int findFirstAvailableSeat(String labId) {
         Lab lab = findLab(labId);
         if (lab == null) {
@@ -1287,6 +1298,25 @@ public class ReservationService {
         loadPolicy(configRepo);
     }
 
+    /** Human-readable one-line description of a booking in the lab's local time. */
+    public synchronized String describeBooking(Booking booking) {
+        Lab lab = findLab(booking.getLabId());
+        String zone = lab == null ? ZoneId.systemDefault().getId() : lab.getZoneId();
+        String labName = lab == null ? booking.getLabId() : lab.getName();
+        LocalDateTime start = LocalDateTime.ofInstant(
+                Instant.ofEpochMilli(booking.getStartMs()), ZoneId.of(zone)).withNano(0);
+        String window;
+        if (booking.getEndMs() == null) {
+            window = "from " + start + " until cancelled";
+        } else {
+            window = "from " + start + " to " + LocalDateTime.ofInstant(
+                    Instant.ofEpochMilli(booking.getEndMs()), ZoneId.of(zone)).withNano(0);
+        }
+        return "seat " + booking.getSeatNumber() + " in " + labName + " (" + booking.getLabId()
+                + "), " + window + " [" + booking.getState() + ", booking " + booking.getId()
+                + "]";
+    }
+
     // ------------------------------------------------- persistence support
 
     /** Replaces the in-memory state with the content of the repositories. */
@@ -1326,7 +1356,7 @@ public class ReservationService {
         }
     }
 
-    List<Booking> getBookings() {
+    public synchronized List<Booking> getBookings() {
         return Collections.unmodifiableList(bookings);
     }
 
