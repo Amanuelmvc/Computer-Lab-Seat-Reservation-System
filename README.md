@@ -44,7 +44,15 @@ This Java program helps students reserve seats in a computer lab. It opens as a 
 
 ## Run the Program
 
-Install JDK 17 or newer. Open a terminal in this folder and run:
+The easiest way after downloading the project (Code → Download ZIP) and extracting it:
+
+- **Windows:** double-click `run-desktop.bat`
+- **macOS:** double-click `run-desktop.command` (in Terminal: `sh run-desktop.command`)
+- **Linux:** run `sh run-desktop.sh`
+
+The launcher compiles the program and opens the desktop window. It needs a JDK (version 17 or newer, for example from [adoptium.net](https://adoptium.net)); if Java is missing it says so instead of failing silently.
+
+From a terminal, the same steps by hand are:
 
 ```text
 javac -d out *.java
