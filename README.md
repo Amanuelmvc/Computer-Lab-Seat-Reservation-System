@@ -2,7 +2,7 @@
 
 ## Project Description
 
-This Java program manages seat reservations for a computer lab as a schedule-aware desktop and terminal application on one shared core. Students book a seat for a date and a start/end time (or a walk-in "book now" slot), check in when they arrive, and are released automatically when they do not show up. Administrators shape labs and opening hours, run class-time blocks and emergency closures, watch a live usage and no-show report, and keep an audit trail. All state is stored in an SQLite database, reached through repository interfaces so the storage can be swapped for PostgreSQL or a REST backend without touching the business rules. An existing plain-text data file (VERSION 4 or 5) is imported automatically and atomically on first use.
+This Java program manages seat reservations for a computer lab as a schedule-aware desktop and terminal application on one shared core. Students book a seat for a date and a start/end time (or a walk-in "book now" slot), check in when they arrive, and are released automatically when they do not show up. Administrators shape labs and opening hours, run class-time blocks and emergency closures, watch a live usage and no-show report, and keep an audit trail. The project is **100% Java**: it needs only a JDK, carries no native libraries and no runtime dependencies — all state is stored by a small embedded store written entirely in Java SE, reached through repository interfaces so the storage can be swapped for a SQL database or a REST backend without touching the business rules. An existing plain-text data file (VERSION 4 or 5) is imported automatically and atomically on first use.
 
 ## Project Information
 
@@ -24,28 +24,30 @@ This Java program manages seat reservations for a computer lab as a schedule-awa
 The project builds with Maven (3.9+) and needs a JDK 17 or newer.
 
 ```text
-mvn -q -DskipTests package      # builds target/labseat-1.0.0.jar (fat jar)
+mvn -q -DskipTests package      # builds target/labseat-1.0.0.jar
 java -jar target/labseat-1.0.0.jar            # desktop window (Swing)
 java -cp target/labseat-1.0.0.jar com.group9.labseat.ui.cli.ConsoleApp   # terminal
 ```
 
-Without Maven, the double-click launchers compile only the main sources:
+The jar has no bundled dependencies because the program itself needs none — everything is plain Java SE. Maven is only used to compile, run tests and package the jar.
+
+Without Maven, the double-click launchers compile only the main sources with plain `javac`:
 
 - **Windows:** double-click `run-desktop.bat`
 - **macOS:** double-click `run-desktop.command`
 - **Linux:** run `sh run-desktop.sh`
 
-These launchers need only a JDK; when SQLite is not on the classpath they automatically fall back to the plain-text data file, so the program still runs. Tests are built and run by Maven only.
+These launchers need only a JDK — no downloads of any kind. Tests are built and run by Maven only.
 
 ## Data Storage and Migration
 
-- **SQLite (preferred):** the database lives at `data/labseat.db`. The schema evolves through numbered migrations (`PRAGMA user_version`; currently version 4). Writes run inside `BEGIN IMMEDIATE` transactions guarded by database triggers, so two users or two processes can never create overlapping active bookings for the same seat or overlapping slots for the same student — exactly one of the racing writers wins.
-- **Legacy import:** when the database is empty and `data/computer-lab-data.txt` exists, it is imported automatically. The whole file is parsed and validated first; bookings of inactive students are reconciled (dropped with a note); every accepted row is written in a single transaction, so a corrupted file leaves zero partial state. The source file is only ever read.
-- **Text fallback:** on machines without the SQLite driver the program uses `data/computer-lab-data.txt` (VERSION 5) with the same atomic backup-then-swap save as before.
+- **Embedded store (preferred):** 100% Java, no native code. The data lives in `data/labseat.store` (store format version 4) as a small tab-delimited text file that is rewritten atomically after every change: the previous file is kept as `.bak`, the new content is written to a temporary file and renamed into place, so a crash can never leave a half-written store. Writes are serialized through a `labseat.store.lock` sidecar, and every write re-checks the overlap rules — two instances, two windows or two whole programs on the same data folder can never create overlapping active bookings for the same seat or overlapping bounded slots for the same student; exactly one of the racing writers wins.
+- **Legacy import:** when the store is empty and `data/computer-lab-data.txt` exists, it is imported automatically. The whole file is parsed and validated first; bookings of inactive students are reconciled (dropped with a note); every accepted row is written in a single atomic step, so a corrupted file leaves zero partial state. The source file is only ever read. If you previously ran the experimental native-driver version, the old `data/labseat.db` file can no longer be opened (it needs the SQLite C library); export your data or delete that file and the program will fall back to the text file or start fresh.
+- **Text fallback:** when the embedded store cannot be opened (for example a read-only folder), the program uses `data/computer-lab-data.txt` (VERSION 5) with the same atomic backup-then-swap save as before.
 
 ## Configuration
 
-- **Booking limits** (administrator → *Set booking limits*, or the desktop *Usage report* tab): minimum and maximum slot length, slot step, advance days, maximum upcoming bookings, hours per day, check-in grace, running-late hold, late-cancel cutoff, waitlist claim window, strike window and strike limit. They are stored in the `config` table and survive restarts.
+- **Booking limits** (administrator → *Set booking limits*, or the desktop *Usage report* tab): minimum and maximum slot length, slot step, advance days, maximum upcoming bookings, hours per day, check-in grace, running-late hold, late-cancel cutoff, waitlist claim window, strike window and strike limit. They are stored in the store's configuration section and survive restarts.
 - **Per lab:** time zone (`Africa/Addis_Ababa` by default), opening minutes per day, closed weekdays, and holidays. A closing time earlier than the opening time models an overnight lab.
 
 ## Features
@@ -88,7 +90,7 @@ A daemon thread runs a pass every 30 seconds: it marks no-shows after the check-
 mvn test
 ```
 
-The JUnit 5 suite covers the original 38 behaviour checks plus security (policy, versioned hashes, lockout, multi-admin, recovery codes), the SQLite store (migrations, triggers, atomic import), concurrency races, the scheduling engine (slots, open hours, holidays, check-in, no-shows, strikes, waitlist, blocks, closures, maintenance) and the exports (CSV escaping, ICS, report empty states) — 89 checks in total.
+The JUnit 5 suite covers the original 38 behaviour checks plus security (policy, versioned hashes, lockout, multi-admin, recovery codes), the embedded store (round trips, overlap rules, two-instance races, atomic import), concurrency races, the scheduling engine (slots, open hours, holidays, check-in, no-shows, strikes, waitlist, blocks, closures, maintenance) and the exports (CSV escaping, ICS, report empty states) — 89 checks in total.
 
 ## Project Structure
 
@@ -96,12 +98,12 @@ The JUnit 5 suite covers the original 38 behaviour checks plus security (policy,
 src/main/java/com/group9/labseat/
     domain and services (User, Lab, Seat, Booking, AccountService,
     ReservationService, ReportService, Bootstrap, Persistence, ...)
-    repo/      repository interfaces and records (swap SQLite for anything)
-    store/     SqliteStore with schema migrations and overlap triggers
+    repo/      repository interfaces and records (swap the store for anything)
+    store/     EmbeddedStore - a 100% Java store with atomic writes and overlap rules
     export/    safe CSV and ICS builders
     ui/cli/    terminal front end (ConsoleApp)
     ui/swing/  desktop front end (LabSeatGui, StudentPanel, AdminPanel, SeatMapPanel)
 src/test/java/com/group9/labseat/   JUnit 5 suite
 run-desktop.bat / .command / .sh    double-click launchers
-pom.xml                             Maven build (JUnit 5, SQLite, shade plugin)
+pom.xml                             Maven build (JUnit 5 for tests; no runtime dependencies)
 ```
