@@ -2,7 +2,7 @@
 
 ## Project Description
 
-This Java console program helps students reserve seats in a computer lab. Students can create accounts, sign in, and manage up to three reservations at a time, each recorded with the date and time it was made. An administrator can shape the labs, manage student accounts, review seat use, and export a usage report.
+This Java program helps students reserve seats in a computer lab. It opens as a desktop window (Swing) or, with the same commands, runs in the terminal — both front ends use the same accounts, business logic, and data file. Students can create accounts, sign in, and manage up to three reservations at a time, each recorded with the date and time it was made. An administrator can shape the labs, manage student accounts, review seat use, and export a usage report.
 
 ## Project Information
 
@@ -22,6 +22,7 @@ This Java console program helps students reserve seats in a computer lab. Studen
 ## Features
 
 - Create the first administrator account when the program starts for the first time
+- Run as a desktop window with a login screen, clickable seat map, forms, and tabs (LabSeatGui), or as the original terminal program (App) — both share one data file
 - Register and sign in as a student
 - View labs and their seats, reserve up to three seats at a time, change a reservation, or cancel one
 - Match account IDs regardless of letter case when reserving, changing, or cancelling seats
@@ -47,8 +48,10 @@ Install JDK 17 or newer. Open a terminal in this folder and run:
 
 ```text
 javac -d out *.java
-java -cp out App
+java -cp out LabSeatGui
 ```
+
+The desktop window opens with a login screen. Students pick a lab and click a seat in the seat map to reserve it, cancel it, or move one of their reservations there; the administrator gets tabs for labs, student accounts, reservations, and the usage report. To use the terminal version instead, run `java -cp out App`.
 
 The program creates `data/computer-lab-data.txt` the first time it saves information. Before every save the previous data file is copied to `data/computer-lab-data.txt.bak`, so the last working state is kept if a save or an edit goes wrong. Passwords are stored as salted hashes, not as plain text, and every new password must be at least 6 characters long and contain both letters and digits. Passwords are visible while typed in the terminal.
 
@@ -62,9 +65,9 @@ java -cp out Tests
 
 ## How It Works
 
-1. The first start asks for one administrator account, then shows the main menu.
-2. Students register from the main menu and log in with their ID and password. Inside the student menu they can view labs, open a seat map, reserve a seat (pressing Enter picks the first free seat), change or cancel a reservation, and change their password.
-3. The administrator manages labs (add, rename, resize, remove), student accounts (register, search, deactivate, reactivate, reset password) and any reservation, and can view or export the usage report.
+1. The first start asks for one administrator account, then shows the login screen of the desktop window.
+2. Students register in the login window and sign in. In the student window they pick a lab, click a free seat in the map to reserve it (or ask for the first free seat), cancel or move a reservation, and change their password.
+3. The administrator works through tabs: labs (add, rename, resize, remove, inspect the seat map), student accounts (register, search, deactivate, reactivate, reset password), reservations (cancel any seat), and the usage report (view or save to a file).
 4. Every change is written to `data/computer-lab-data.txt` immediately, so nothing is lost when the program closes.
 
 ## Account Status and Data Files
@@ -75,4 +78,4 @@ The data file uses version 4, and every booking records the date and time it was
 
 ## Project Status
 
-This is a console-based project with local file storage, tested by a dependency-free test suite that ships with the code. Administrators can add multiple labs of 1 to 100 seats each, add or remove the free seats of a lab, rename a lab, or remove a lab that has no reservations. Students can hold up to three reservations, see the seats as a map, let the program suggest a free seat, and cancel straight from their reservation list. Reservations keep the date and time they were made. Administrators can search student accounts, inspect the reservations of one student, deactivate or reactivate accounts, and reset passwords; every user can change their own password. The usage report shows occupancy, the busiest lab and account totals, and can be saved to a text file. Every save backs up the previous data file, and data from older program versions still loads. Existing single-lab data is loaded into a default lab named "Main Lab". A graphical interface is not included.
+This project has a desktop window (Swing) and a terminal front end on top of one shared service layer, with local file storage and a dependency-free test suite that ships with the code. Administrators can add multiple labs of 1 to 100 seats each, add or remove the free seats of a lab, rename a lab, or remove a lab that has no reservations. Students can hold up to three reservations, see the seats as a clickable map, let the program suggest a free seat, and cancel straight from their reservation list. Reservations keep the date and time they were made. Administrators can search student accounts, inspect the reservations of one student, deactivate or reactivate accounts, and reset passwords; every user can change their own password. The usage report shows occupancy, the busiest lab and account totals, and can be saved to a text file. Every save backs up the previous data file, and data from older program versions still loads. Existing single-lab data is loaded into a default lab named "Main Lab".
