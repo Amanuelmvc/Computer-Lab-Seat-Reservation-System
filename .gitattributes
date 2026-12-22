@@ -1,0 +1,11 @@
+# The program itself is 100% Java.
+#
+# The files below stay in the repository, but they are documentation,
+# the Maven build manifest and the double-click launcher helpers -
+# not part of the program's language - so GitHub should keep them
+# out of the language statistics bar.
+*.md       linguist-detectable=false
+pom.xml    linguist-detectable=false
+*.sh       linguist-detectable=false
+*.command  linguist-detectable=false
+*.bat      linguist-detectable=false
