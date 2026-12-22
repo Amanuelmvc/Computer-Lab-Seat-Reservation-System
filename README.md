@@ -52,12 +52,14 @@ The easiest way after downloading the project (Code → Download ZIP) and extrac
 
 The launcher compiles the program and opens the desktop window. It needs a JDK (version 17 or newer, for example from [adoptium.net](https://adoptium.net)); if Java is missing it says so instead of failing silently.
 
-From a terminal, the same steps by hand are:
+With Maven installed, the same steps are:
 
 ```text
-javac -d out *.java
-java -cp out LabSeatGui
+mvn -q -DskipTests package
+java -jar target/labseat-1.0.0.jar
 ```
+
+To run the terminal version instead, use `java -cp build/classes com.group9.labseat.ui.cli.ConsoleApp` after the launcher compiled it (or `mvn -q -DskipTests package` first).
 
 The desktop window opens with a login screen. Students pick a lab and click a seat in the seat map to reserve it, cancel it, or move one of their reservations there; the administrator gets tabs for labs, student accounts, reservations, and the usage report. To use the terminal version instead, run `java -cp out App`.
 
@@ -65,10 +67,10 @@ The program creates `data/computer-lab-data.txt` the first time it saves informa
 
 ## Run the Tests
 
-The same compile command builds the test suite together with the program. Running `Tests` prints one line per check and exits with a non-zero status if a check fails. The suite covers accounts, reservations, lab management, the data file formats and the printed reports, so a failing feature is caught before it is committed.
+The project uses JUnit 5 and Maven. The suite covers accounts, reservations, lab management, the data file formats and the printed reports, so a failing feature is caught before it is committed.
 
 ```text
-java -cp out Tests
+mvn test
 ```
 
 ## How It Works

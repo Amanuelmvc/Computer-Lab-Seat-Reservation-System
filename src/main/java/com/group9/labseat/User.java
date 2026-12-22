@@ -1,3 +1,6 @@
+package com.group9.labseat;
+
+
 public abstract class User {
     private final String id;
     private final String name;

@@ -1,4 +1,10 @@
+package com.group9.labseat.ui.cli;
+
+import com.group9.labseat.*;
+
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -6,7 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
 
-public class App {
+public class ConsoleApp {
     private static final int SEATS_PER_ROW = 10;
 
     private final Scanner scanner;
@@ -14,16 +20,11 @@ public class App {
     private final ReservationService reservations = new ReservationService();
     private final DataStore dataStore;
 
-    private App(Scanner scanner, Path dataFile) throws IOException {
+    ConsoleApp(Scanner scanner, Path dataFile) throws IOException {
         this.scanner = scanner;
         dataStore = new DataStore(dataFile);
         dataStore.load(accounts, reservations);
-        if (reservations.getLabs().isEmpty()) {
-            reservations.addLab("Main Lab", 10);
-            if (accounts.hasAdmin()) {
-                saveData();
-            }
-        }
+        Bootstrap.ensureDefaultLab(accounts, reservations, this::saveData);
     }
 
     public static void main(String[] args) {
@@ -31,14 +32,17 @@ public class App {
                 ? Path.of("data", "computer-lab-data.txt")
                 : Path.of(args[0]);
         try (Scanner scanner = new Scanner(System.in)) {
-            new App(scanner, dataFile).run();
+            new ConsoleApp(scanner, dataFile).run();
+        } catch (UncheckedIOException exception) {
+            System.out.println();
+            System.out.println("Goodbye.");
         } catch (IOException exception) {
             System.err.println("Could not read or save project data: " + exception.getMessage());
             System.exit(1);
         }
     }
 
-    private void run() throws IOException {
+    void run() throws IOException {
         createFirstAdminIfNeeded();
         boolean running = true;
         while (running) {
@@ -258,7 +262,7 @@ public class App {
             if (target.getParent() != null) {
                 Files.createDirectories(target.getParent());
             }
-            Files.writeString(target, usageReportText(accounts, reservations),
+            Files.writeString(target, ReportService.usageReportText(accounts, reservations),
                     StandardCharsets.UTF_8);
             System.out.println("Usage report saved to " + target + ".");
         } catch (IOException exception) {
@@ -284,7 +288,7 @@ public class App {
         printSeatMap(lab, accounts);
     }
 
-    static void printSeatMap(Lab lab, AccountService accounts) {
+    public static void printSeatMap(Lab lab, AccountService accounts) {
         System.out.println("Seat map for " + lab.getId() + " - " + lab.getName() + ":");
         List<Seat> seats = lab.getSeats();
         for (int index = 0; index < seats.size(); index++) {
@@ -301,8 +305,13 @@ public class App {
         for (Seat seat : seats) {
             if (seat.isReserved()) {
                 User owner = accounts.findById(seat.getStudentId());
-                System.out.println("Seat " + seat.getNumber() + " is reserved by "
-                        + owner.getName() + " (" + owner.getId() + ").");
+                if (owner == null) {
+                    System.out.println("Seat " + seat.getNumber()
+                            + " is reserved by an unknown account.");
+                } else {
+                    System.out.println("Seat " + seat.getNumber() + " is reserved by "
+                            + owner.getName() + " (" + owner.getId() + ").");
+                }
                 reservedCount++;
             }
         }
@@ -695,70 +704,8 @@ public class App {
         printUsageReport(accounts, reservations);
     }
 
-    static void printUsageReport(AccountService accounts, ReservationService reservations) {
-        System.out.print(usageReportText(accounts, reservations));
-    }
-
-    static String usageReportText(AccountService accounts, ReservationService reservations) {
-        StringBuilder text = new StringBuilder();
-        int totalSeats = 0;
-        int reservedSeats = 0;
-        Lab busiestLab = null;
-        for (Lab lab : reservations.getLabs()) {
-            int reserved = reservations.getReservedSeatCount(lab.getId());
-            totalSeats += lab.getSeatCount();
-            reservedSeats += reserved;
-            text.append(lab.getName()).append(" (").append(lab.getId()).append("): ")
-                    .append(reserved).append(" of ").append(lab.getSeatCount())
-                    .append(" seats reserved").append(percent(reserved, lab.getSeatCount()))
-                    .append(", ").append(lab.getSeatCount() - reserved)
-                    .append(" available.\n");
-            if (busiestLab == null
-                    || reserved > reservations.getReservedSeatCount(busiestLab.getId())) {
-                busiestLab = lab;
-            }
-        }
-        text.append('\n');
-        text.append("Labs: ").append(reservations.getLabs().size()).append('\n');
-        text.append("Total seats: ").append(totalSeats).append('\n');
-        text.append("Reserved seats: ").append(reservedSeats)
-                .append(percent(reservedSeats, totalSeats)).append('\n');
-        text.append("Available seats: ").append(totalSeats - reservedSeats).append('\n');
-        if (reservedSeats == 0) {
-            text.append("No seats are reserved yet.\n");
-        } else {
-            text.append("Busiest lab: ").append(busiestLab.getName()).append(" (")
-                    .append(busiestLab.getId()).append(").\n");
-        }
-        int activeStudents = 0;
-        int inactiveStudents = 0;
-        for (User user : accounts.getUsers()) {
-            if (user instanceof Student) {
-                if (user.isActive()) {
-                    activeStudents++;
-                } else {
-                    inactiveStudents++;
-                }
-            }
-        }
-        text.append("Student accounts: ").append(activeStudents).append(" active, ")
-                .append(inactiveStudents).append(" inactive\n");
-        text.append("Student reservations:\n");
-        for (User user : accounts.getUsers()) {
-            if (user instanceof Student) {
-                text.append(user.getName()).append(" (").append(user.getId()).append(")")
-                        .append(user.isActive() ? "" : " [inactive]").append(": ")
-                        .append(reservations.getReservationCount(user.getId())).append('\n');
-            }
-        }
-        return text.toString();
-    }
-
-    private static String percent(int reserved, int totalSeats) {
-        if (totalSeats == 0) {
-            return " (0% occupied)";
-        }
-        return " (" + (reserved * 100 / totalSeats) + "% occupied)";
+    public static void printUsageReport(AccountService accounts, ReservationService reservations) {
+        System.out.print(ReportService.usageReportText(accounts, reservations));
     }
 
     private Lab chooseLab() {
@@ -790,9 +737,7 @@ public class App {
     private String readLine(String prompt) {
         System.out.print(prompt);
         if (!scanner.hasNextLine()) {
-            System.out.println();
-            System.out.println("Goodbye.");
-            System.exit(0);
+            throw new UncheckedIOException("Input ended.", new EOFException("Input ended."));
         }
         return scanner.nextLine().trim();
     }

@@ -1,3 +1,7 @@
+package com.group9.labseat.ui.swing;
+
+import com.group9.labseat.*;
+
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -27,9 +31,11 @@ import javax.swing.SpinnerNumberModel;
 /** Administrator workspace: labs, student accounts, reservations, report. */
 class AdminPanel extends JPanel {
 
+    private static final long serialVersionUID = 1L;
+
     private final LabSeatGui shell;
-    private final Admin admin;
-    private final ReservationService reservations;
+    private final transient Admin admin;
+    private final transient ReservationService reservations;
 
     private final JTabbedPane tabs = new JTabbedPane();
 
@@ -507,7 +513,7 @@ class AdminPanel extends JPanel {
     }
 
     private void refreshReport() {
-        reportArea.setText(App.usageReportText(accounts(), reservations));
+        reportArea.setText(ReportService.usageReportText(accounts(), reservations));
         reportArea.setCaretPosition(0);
     }
 
@@ -523,7 +529,7 @@ class AdminPanel extends JPanel {
             if (target.getParent() != null) {
                 Files.createDirectories(target.getParent());
             }
-            Files.writeString(target, App.usageReportText(accounts(), reservations),
+            Files.writeString(target, ReportService.usageReportText(accounts(), reservations),
                     StandardCharsets.UTF_8);
             shell.flash("Usage report saved to " + target + ".");
         } catch (java.io.IOException exception) {

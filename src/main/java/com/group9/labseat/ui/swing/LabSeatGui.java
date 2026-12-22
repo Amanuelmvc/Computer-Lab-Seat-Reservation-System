@@ -1,3 +1,7 @@
+package com.group9.labseat.ui.swing;
+
+import com.group9.labseat.*;
+
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -28,12 +32,14 @@ import javax.swing.SwingUtilities;
  */
 public class LabSeatGui extends JFrame {
 
+    private static final long serialVersionUID = 1L;
+
     private static final String LOGIN_CARD = "login";
     private static final String WORK_CARD = "workspace";
 
-    private final AccountService accounts = new AccountService();
-    private final ReservationService reservations = new ReservationService();
-    private final DataStore dataStore;
+    private final transient AccountService accounts = new AccountService();
+    private final transient ReservationService reservations = new ReservationService();
+    private final transient DataStore dataStore;
 
     private final CardLayout cards = new CardLayout();
     private final JPanel cardHost = new JPanel(cards);
@@ -43,7 +49,7 @@ public class LabSeatGui extends JFrame {
     private JTextField loginId;
     private JPasswordField loginPassword;
     private JTextField registerName;
-    private User currentUser;
+    private transient User currentUser;
 
     public static void main(String[] args) {
         Path dataFile = args.length == 0
@@ -66,12 +72,7 @@ public class LabSeatGui extends JFrame {
         super("Computer Lab Seat Reservation");
         this.dataStore = new DataStore(dataFile);
         dataStore.load(accounts, reservations);
-        if (reservations.getLabs().isEmpty()) {
-            reservations.addLab("Main Lab", 10);
-            if (accounts.hasAdmin()) {
-                persist();
-            }
-        }
+        Bootstrap.ensureDefaultLab(accounts, reservations, this::persist);
 
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setPreferredSize(new Dimension(1020, 660));

@@ -1,3 +1,6 @@
+package com.group9.labseat;
+
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;

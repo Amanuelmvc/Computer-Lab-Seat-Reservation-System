@@ -1,3 +1,8 @@
+package com.group9.labseat;
+
+import com.group9.labseat.ui.cli.ConsoleApp;
+import org.junit.jupiter.api.Test;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayOutputStream;
@@ -9,65 +14,9 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 
-public class Tests {
-    private static int passed;
-    private static int failed;
-
-    public static void main(String[] args) {
-        run("register and log in", Tests::testRegisterAndLogin);
-        run("registration validates its input", Tests::testRegistrationValidation);
-        run("deactivating a student blocks sign-in and frees seats",
-                Tests::testDeactivateBlocksLoginAndCancelsReservations);
-        run("cancelling reservations ignores ID letter case",
-                Tests::testCancelAllIgnoresIdCase);
-        run("reactivating a student restores sign-in", Tests::testReactivateRestoresLogin);
-        run("account management refuses unknown IDs and the administrator",
-                Tests::testAccountManagementRejectsUnknownAndAdmin);
-        run("an administrator can reset a student password", Tests::testResetPassword);
-        run("a user can change their own password", Tests::testChangePassword);
-        run("new passwords need letters and digits", Tests::testPasswordNeedsLettersAndDigits);
-        run("very long IDs and names are rejected", Tests::testLengthCaps);
-        run("the administrator can change their own password",
-                Tests::testAdministratorChangesOwnPassword);
-        run("student accounts can be searched", Tests::testSearchStudents);
-        run("saving and loading keeps the account status", Tests::testSaveAndLoadKeepsStatus);
-        run("reserving records the time", Tests::testReservationTimeIsRecorded);
-        run("saving and loading keeps the reservation time",
-                Tests::testSaveAndLoadKeepsReservationTime);
-        run("a version 2 data file still loads", Tests::testVersionTwoFileLoads);
-        run("a version 3 data file still loads", Tests::testVersionThreeFileLoads);
-        run("saving keeps a backup of the previous data", Tests::testSaveCreatesBackup);
-        run("the original single-lab data file still loads", Tests::testLegacyFileLoads);
-        run("an unsupported data file version is rejected", Tests::testUnsupportedVersionRejected);
-        run("a booking with an impossible time is rejected", Tests::testBadReservationTimeRejected);
-        run("a corrupt account status is rejected", Tests::testCorruptStatusRejected);
-        run("a duplicate account in a data file is rejected", Tests::testDuplicateAccountRejected);
-        run("a booking without a known student is rejected", Tests::testUnknownBookingOwnerRejected);
-        run("reservation rules still work", Tests::testReservationRules);
-        run("a student can hold three reservations", Tests::testReservationLimit);
-        run("reservation lookups ignore ID letter case", Tests::testReservationLookupsIgnoreIdCase);
-        run("an administrator can list the reservations of a student",
-                Tests::testFindReservationsForStudent);
-        run("a reservation can be cancelled straight from the list",
-                Tests::testCancelFromReservationList);
-        run("a refused reservation says why", Tests::testReservationBlocker);
-        run("the first free seat can be suggested", Tests::testFirstAvailableSeat);
-        run("lab input is still validated", Tests::testLabValidation);
-        run("administrators can rename and remove labs", Tests::testLabManagement);
-        run("seats can be added to an existing lab", Tests::testAddSeatsToLab);
-        run("the last seats of a lab can be removed", Tests::testRemoveSeatsFromLab);
-        run("the seat map shows every seat and its owner", Tests::testSeatMap);
-        run("the usage report shows occupancy and account totals", Tests::testUsageReport);
-        run("the usage report can be saved as text", Tests::testUsageReportText);
-
-        System.out.println();
-        System.out.println(passed + " passed, " + failed + " failed.");
-        if (failed > 0) {
-            System.exit(1);
-        }
-    }
-
-    private static void testRegisterAndLogin() throws Exception {
+public class LegacyChecksTest {
+    @Test
+    void testRegisterAndLogin() throws Exception {
         AccountService accounts = new AccountService();
         Admin admin = accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
         Student student = accounts.registerStudent("stu1", "Student One", password("pass123"));
@@ -84,7 +33,8 @@ public class Tests {
                 "an unknown ID is rejected");
     }
 
-    private static void testRegistrationValidation() {
+    @Test
+    void testRegistrationValidation() {
         AccountService accounts = new AccountService();
 
         expectInvalid(() -> accounts.registerStudent("", "Student One", password("pass123")),
@@ -99,7 +49,8 @@ public class Tests {
         check(accounts.getUsers().size() == 1, "only one account is stored");
     }
 
-    private static void testDeactivateBlocksLoginAndCancelsReservations() {
+    @Test
+    void testDeactivateBlocksLoginAndCancelsReservations() {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
         accounts.registerStudent("stu1", "Student One", password("pass123"));
@@ -124,7 +75,8 @@ public class Tests {
         check(reservations.reserveSeat("L1", 3, "stu2"), "another student can take the seat");
     }
 
-    private static void testCancelAllIgnoresIdCase() {
+    @Test
+    void testCancelAllIgnoresIdCase() {
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
         reservations.reserveSeat("L1", 4, "stu1");
@@ -135,7 +87,8 @@ public class Tests {
         check(reservations.cancelAllForStudent("stu1") == 0, "a second call cancels nothing");
     }
 
-    private static void testReactivateRestoresLogin() {
+    @Test
+    void testReactivateRestoresLogin() {
         AccountService accounts = new AccountService();
         accounts.registerStudent("stu1", "Student One", password("pass123"));
 
@@ -146,7 +99,8 @@ public class Tests {
                 "the student can log in again");
     }
 
-    private static void testAccountManagementRejectsUnknownAndAdmin() {
+    @Test
+    void testAccountManagementRejectsUnknownAndAdmin() {
         AccountService accounts = new AccountService();
         accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
         accounts.registerStudent("stu1", "Student One", password("pass123"));
@@ -165,7 +119,8 @@ public class Tests {
                 "the administrator account still works");
     }
 
-    private static void testResetPassword() {
+    @Test
+    void testResetPassword() {
         AccountService accounts = new AccountService();
         accounts.registerStudent("stu1", "Student One", password("pass123"));
 
@@ -181,7 +136,8 @@ public class Tests {
                 "a rejected reset keeps the password");
     }
 
-    private static void testChangePassword() {
+    @Test
+    void testChangePassword() {
         AccountService accounts = new AccountService();
         accounts.registerStudent("stu1", "Student One", password("pass123"));
 
@@ -201,7 +157,8 @@ public class Tests {
                 "the new password works");
     }
 
-    private static void testAdministratorChangesOwnPassword() {
+    @Test
+    void testAdministratorChangesOwnPassword() {
         AccountService accounts = new AccountService();
         accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
 
@@ -213,7 +170,8 @@ public class Tests {
         check(accounts.hasAdmin(), "the administrator account still exists");
     }
 
-    private static void testSaveAndLoadKeepsStatus() throws Exception {
+    @Test
+    void testSaveAndLoadKeepsStatus() throws Exception {
         Path file = newDataFile();
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
@@ -245,7 +203,8 @@ public class Tests {
                 == LoginResult.Status.INACTIVE_ACCOUNT, "the inactive account cannot log in");
     }
 
-    private static void testReservationTimeIsRecorded() {
+    @Test
+    void testReservationTimeIsRecorded() {
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
 
@@ -266,7 +225,8 @@ public class Tests {
                 "cancelling clears the time");
     }
 
-    private static void testSaveAndLoadKeepsReservationTime() throws Exception {
+    @Test
+    void testSaveAndLoadKeepsReservationTime() throws Exception {
         Path file = newDataFile();
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
@@ -282,7 +242,8 @@ public class Tests {
                 "the reservation time survives the save");
     }
 
-    private static void testVersionThreeFileLoads() throws Exception {
+    @Test
+    void testVersionThreeFileLoads() throws Exception {
         Path file = newDataFile();
         String studentHash = PasswordHasher.hash(password("pass123"));
         Files.write(file, List.of(
@@ -301,7 +262,8 @@ public class Tests {
                 "a version 3 booking has no recorded time");
     }
 
-    private static void testBadReservationTimeRejected() throws Exception {
+    @Test
+    void testBadReservationTimeRejected() throws Exception {
         Path file = newDataFile();
         String studentHash = PasswordHasher.hash(password("pass123"));
         Files.write(file, List.of(
@@ -313,7 +275,8 @@ public class Tests {
         expectInvalidData(file, "a booking with a made-up time");
     }
 
-    private static void testSaveCreatesBackup() throws Exception {
+    @Test
+    void testSaveCreatesBackup() throws Exception {
         Path file = newDataFile();
         Path backup = file.resolveSibling(file.getFileName() + ".bak");
         backup.toFile().deleteOnExit();
@@ -340,7 +303,8 @@ public class Tests {
                 "the backup can be loaded on its own");
     }
 
-    private static void testVersionTwoFileLoads() throws Exception {
+    @Test
+    void testVersionTwoFileLoads() throws Exception {
         Path file = newDataFile();
         String adminHash = PasswordHasher.hash(password("admin123"));
         String studentHash = PasswordHasher.hash(password("pass123"));
@@ -364,7 +328,8 @@ public class Tests {
                 "the version 2 password still works");
     }
 
-    private static void testLegacyFileLoads() throws Exception {
+    @Test
+    void testLegacyFileLoads() throws Exception {
         Path file = newDataFile();
         String studentHash = PasswordHasher.hash(password("pass123"));
         Files.write(file, List.of(
@@ -386,13 +351,15 @@ public class Tests {
                 "the legacy password still works");
     }
 
-    private static void testUnsupportedVersionRejected() throws Exception {
+    @Test
+    void testUnsupportedVersionRejected() throws Exception {
         Path file = newDataFile();
         Files.writeString(file, "VERSION\t5\n", StandardCharsets.UTF_8);
         expectInvalidData(file, "an unsupported data file version");
     }
 
-    private static void testCorruptStatusRejected() throws Exception {
+    @Test
+    void testCorruptStatusRejected() throws Exception {
         Path file = newDataFile();
         String studentHash = PasswordHasher.hash(password("pass123"));
         Files.write(file, List.of(
@@ -402,7 +369,8 @@ public class Tests {
         expectInvalidData(file, "an unknown account status");
     }
 
-    private static void testDuplicateAccountRejected() throws Exception {
+    @Test
+    void testDuplicateAccountRejected() throws Exception {
         Path file = newDataFile();
         String studentHash = PasswordHasher.hash(password("pass123"));
         String record = "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
@@ -411,7 +379,8 @@ public class Tests {
         expectInvalidData(file, "a duplicate account");
     }
 
-    private static void testUnknownBookingOwnerRejected() throws Exception {
+    @Test
+    void testUnknownBookingOwnerRejected() throws Exception {
         Path file = newDataFile();
         String studentHash = PasswordHasher.hash(password("pass123"));
         Files.write(file, List.of(
@@ -423,7 +392,8 @@ public class Tests {
         expectInvalidData(file, "a booking without a known student");
     }
 
-    private static void testReservationRules() {
+    @Test
+    void testReservationRules() {
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
         reservations.addLab("Second Lab", 5);
@@ -447,7 +417,8 @@ public class Tests {
         check(reservations.cancelAllForStudent("stu1") == 0, "there is nothing left to cancel");
     }
 
-    private static void testReservationLimit() {
+    @Test
+    void testReservationLimit() {
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
         reservations.addLab("Second Lab", 5);
@@ -470,7 +441,8 @@ public class Tests {
                 "a data file with a fourth booking");
     }
 
-    private static void testUsageReport() throws Exception {
+    @Test
+    void testUsageReport() throws Exception {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
         accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
@@ -483,7 +455,7 @@ public class Tests {
         reservations.reserveSeat("L2", 2, "stu3");
         accounts.deactivateStudent("stu2");
 
-        String output = captureOutput(() -> App.printUsageReport(accounts, reservations));
+        String output = captureOutput(() -> ConsoleApp.printUsageReport(accounts, reservations));
         check(output.contains("Main Lab (L1): 1 of 10 seats reserved (10% occupied), 9 available."),
                 "each lab shows its occupancy");
         check(output.contains("Second Lab (L2): 1 of 4 seats reserved (25% occupied), 3 available."),
@@ -505,20 +477,21 @@ public class Tests {
 
         ReservationService emptyReservations = new ReservationService();
         emptyReservations.addLab("Empty Lab", 8);
-        String empty = captureOutput(() -> App.printUsageReport(accounts, emptyReservations));
+        String empty = captureOutput(() -> ConsoleApp.printUsageReport(accounts, emptyReservations));
         check(empty.contains("Empty Lab (L1): 0 of 8 seats reserved (0% occupied), 8 available."),
                 "an empty lab shows zero occupancy");
         check(empty.contains("No seats are reserved yet."), "an empty report has no busiest lab");
     }
 
-    private static void testUsageReportText() throws Exception {
+    @Test
+    void testUsageReportText() throws Exception {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
         accounts.registerStudent("stu1", "Student One", password("pass123"));
         reservations.addLab("Main Lab", 10);
         reservations.reserveSeat("L1", 1, "stu1");
 
-        String text = App.usageReportText(accounts, reservations);
+        String text = ReportService.usageReportText(accounts, reservations);
         check(text.contains("Main Lab (L1): 1 of 10 seats reserved (10% occupied), 9 available."),
                 "the report text keeps the lab lines");
         check(text.contains("Student accounts: 1 active, 0 inactive"),
@@ -531,18 +504,19 @@ public class Tests {
         check(Files.readString(file, StandardCharsets.UTF_8).equals(text),
                 "the report text can be written to and read from a file");
 
-        String printed = captureOutput(() -> App.printUsageReport(accounts, reservations));
+        String printed = captureOutput(() -> ConsoleApp.printUsageReport(accounts, reservations));
         check(printed.equals(text), "the printed report matches the report text");
     }
 
-    private static void testSeatMap() throws Exception {
+    @Test
+    void testSeatMap() throws Exception {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
         accounts.registerStudent("stu1", "Student One", password("pass123"));
         reservations.addLab("Small Lab", 3);
         reservations.reserveSeat("L1", 2, "stu1");
 
-        String output = captureOutput(() -> App.printSeatMap(reservations.findLab("L1"), accounts));
+        String output = captureOutput(() -> ConsoleApp.printSeatMap(reservations.findLab("L1"), accounts));
         check(output.contains("Seat map for L1 - Small Lab"), "the map names the lab");
         check(output.contains("  1 [ ]"), "seat 1 is shown as available");
         check(output.contains("  2 [X]"), "seat 2 is shown as reserved");
@@ -553,7 +527,7 @@ public class Tests {
         check(output.contains("1 of 3 seats are reserved."), "the map summarises the lab");
 
         reservations.addLab("Big Lab", 25);
-        String big = captureOutput(() -> App.printSeatMap(reservations.findLab("L2"), accounts));
+        String big = captureOutput(() -> ConsoleApp.printSeatMap(reservations.findLab("L2"), accounts));
         check(big.contains(" 10 [ ]"), "the first row ends at seat ten");
         check(big.contains(" 11 [ ]"), "the second row starts at seat eleven");
         check(big.contains(" 25 [ ]"), "the last seat is shown");
@@ -561,7 +535,8 @@ public class Tests {
         check(big.lines().count() == 6, "twenty-five seats wrap onto three rows");
     }
 
-    private static void testReservationLookupsIgnoreIdCase() {
+    @Test
+    void testReservationLookupsIgnoreIdCase() {
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
 
@@ -579,7 +554,8 @@ public class Tests {
         check(reservations.getReservedSeatCount("L1") == 2, "the other reservations stay");
     }
 
-    private static void testReservationBlocker() {
+    @Test
+    void testReservationBlocker() {
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
 
@@ -603,7 +579,8 @@ public class Tests {
                 "a possible reservation has no reason");
     }
 
-    private static void testFirstAvailableSeat() {
+    @Test
+    void testFirstAvailableSeat() {
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
 
@@ -630,7 +607,8 @@ public class Tests {
         return captured.toString(StandardCharsets.UTF_8);
     }
 
-    private static void testLabManagement() throws Exception {
+    @Test
+    void testLabManagement() throws Exception {
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
         reservations.addLab("Second Lab", 5);
@@ -667,7 +645,8 @@ public class Tests {
         check(reloaded.findLab("L2") == null, "the removed lab stays removed");
     }
 
-    private static void testAddSeatsToLab() throws Exception {
+    @Test
+    void testAddSeatsToLab() throws Exception {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
         accounts.registerStudent("stu1", "Student One", password("pass123"));
@@ -693,7 +672,8 @@ public class Tests {
         check(reloaded.getReservedSeatCount("L1") == 1, "the booking still points at seat 2");
     }
 
-    private static void testRemoveSeatsFromLab() throws Exception {
+    @Test
+    void testRemoveSeatsFromLab() throws Exception {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
         accounts.registerStudent("stu1", "Student One", password("pass123"));
@@ -720,7 +700,8 @@ public class Tests {
         check(reloaded.findLab("L1").getSeatCount() == 5, "the smaller lab is saved");
     }
 
-    private static void testLabValidation() {
+    @Test
+    void testLabValidation() {
         ReservationService reservations = new ReservationService();
 
         expectInvalid(() -> reservations.addLab("", 5), "a blank lab name");
@@ -732,7 +713,8 @@ public class Tests {
         check(reservations.getLabs().size() == 1, "only one lab is stored");
     }
 
-    private static void testSearchStudents() {
+    @Test
+    void testSearchStudents() {
         AccountService accounts = new AccountService();
         accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
         accounts.registerStudent("stu1", "Abdi Bekele", password("pass123"));
@@ -748,7 +730,8 @@ public class Tests {
         check(accounts.searchStudents("nobody").isEmpty(), "an unknown query finds nobody");
     }
 
-    private static void testFindReservationsForStudent() {
+    @Test
+    void testFindReservationsForStudent() {
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
         reservations.addLab("Second Lab", 5);
@@ -772,7 +755,8 @@ public class Tests {
                 "a null ID has no reservations");
     }
 
-    private static void testCancelFromReservationList() {
+    @Test
+    void testCancelFromReservationList() {
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
         reservations.addLab("Second Lab", 5);
@@ -791,7 +775,8 @@ public class Tests {
                 "the cancelled entry cannot be cancelled twice");
     }
 
-    private static void testPasswordNeedsLettersAndDigits() {
+    @Test
+    void testPasswordNeedsLettersAndDigits() {
         AccountService accounts = new AccountService();
 
         expectInvalid(() -> accounts.registerStudent("stu1", "Student One", password("abcdef")),
@@ -810,7 +795,8 @@ public class Tests {
                 "a password with letters and digits is accepted");
     }
 
-    private static void testLengthCaps() throws Exception {
+    @Test
+    void testLengthCaps() throws Exception {
         AccountService accounts = new AccountService();
 
         expectInvalid(() -> accounts.registerStudent("S".repeat(33), "Student One",
@@ -834,21 +820,6 @@ public class Tests {
                         + "\t" + studentHash + "\tACTIVE",
                 "LAB\tL1\t" + encode("Main Lab") + "\t10"), StandardCharsets.UTF_8);
         expectInvalidData(file, "an account ID that is too long");
-    }
-
-    private static void run(String name, TestCase test) {
-        try {
-            test.run();
-            passed++;
-            System.out.println("PASS " + name);
-        } catch (Throwable failure) {
-            failed++;
-            System.out.println("FAIL " + name + ": " + failure);
-        }
-    }
-
-    private interface TestCase {
-        void run() throws Exception;
     }
 
     private static void check(boolean condition, String message) {

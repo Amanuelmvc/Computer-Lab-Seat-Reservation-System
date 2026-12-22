@@ -1,3 +1,6 @@
+package com.group9.labseat;
+
+
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 
@@ -31,7 +34,7 @@ public class Seat {
         reservedAt = value;
     }
 
-    String getStudentId() {
+    public String getStudentId() {
         return studentId;
     }
 

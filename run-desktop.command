@@ -1,5 +1,6 @@
 #!/bin/sh
-# Double-click launcher for macOS (rename or copy to .command works too).
+# Launcher for the desktop program on macOS and Linux.
+# (The run-desktop.command copy is the file macOS opens on double-click.)
 cd "$(dirname "$0")" || exit 1
 if ! command -v javac >/dev/null 2>&1; then
     echo "Java was not found."
@@ -8,5 +9,8 @@ if ! command -v javac >/dev/null 2>&1; then
     exit 1
 fi
 echo "Compiling the program (first run takes a few seconds)..."
-javac -d out *.java || { echo "Compilation failed. Read the messages above."; exit 1; }
-exec java -cp out LabSeatGui
+rm -rf build/classes
+mkdir -p build/classes
+find src/main/java -name '*.java' > build/sources.txt
+javac -d build/classes @build/sources.txt || { echo "Compilation failed. Read the messages above."; exit 1; }
+exec java -cp build/classes com.group9.labseat.ui.swing.LabSeatGui

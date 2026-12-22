@@ -1,3 +1,6 @@
+package com.group9.labseat;
+
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

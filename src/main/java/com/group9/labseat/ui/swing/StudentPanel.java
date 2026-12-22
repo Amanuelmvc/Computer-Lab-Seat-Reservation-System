@@ -1,3 +1,7 @@
+package com.group9.labseat.ui.swing;
+
+import com.group9.labseat.*;
+
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -18,9 +22,11 @@ import javax.swing.JScrollPane;
 /** Student workspace: seat map, reserving, cancelling, moving, password. */
 class StudentPanel extends JPanel {
 
+    private static final long serialVersionUID = 1L;
+
     private final LabSeatGui shell;
-    private final Student student;
-    private final ReservationService reservations;
+    private final transient Student student;
+    private final transient ReservationService reservations;
 
     private final JComboBox<Lab> labBox = new JComboBox<>();
     private final SeatMapPanel seatMap;
@@ -30,7 +36,7 @@ class StudentPanel extends JPanel {
     private final JLabel hint = new JLabel(" ");
 
     private boolean syncing;
-    private ReservationService.ReservationView moving;
+    private transient ReservationService.ReservationView moving;
 
     StudentPanel(LabSeatGui shell, Student student) {
         this.shell = shell;

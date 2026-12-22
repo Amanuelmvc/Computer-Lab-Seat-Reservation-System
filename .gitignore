@@ -1,4 +1,12 @@
-/out/
-/data/
-/reports/
+target/
+build/
+out/
+data/
+reports/
+*.bak
+*.tmp
 *.class
+.idea/
+*.iml
+.vscode/
+.DS_Store

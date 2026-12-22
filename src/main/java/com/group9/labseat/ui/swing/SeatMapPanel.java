@@ -1,3 +1,7 @@
+package com.group9.labseat.ui.swing;
+
+import com.group9.labseat.*;
+
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -19,6 +23,8 @@ import javax.swing.JPanel;
  */
 class SeatMapPanel extends JPanel {
 
+    private static final long serialVersionUID = 1L;
+
     /** Called when a seat chip is clicked. */
     interface SeatListener {
         void seatClicked(Lab lab, Seat seat);
@@ -32,16 +38,16 @@ class SeatMapPanel extends JPanel {
     private static final Color TAKEN_EDGE = new Color(0xC62828);
     private static final Color SELECT_EDGE = new Color(0x1A237E);
 
-    private final AccountService accounts;
+    private final transient AccountService accounts;
     private final JPanel grid = new JPanel(new GridLayout(0, 10, 5, 5));
     private final JLabel caption = new JLabel(" ");
     private final JLabel legend = new JLabel(" ");
-    private final Map<Integer, JLabel> chips = new HashMap<>();
+    private final transient Map<Integer, JLabel> chips = new HashMap<>();
     private final String myStudentId;
 
-    private Lab lab;
-    private Seat selectedSeat;
-    private SeatListener listener;
+    private transient Lab lab;
+    private transient Seat selectedSeat;
+    private transient SeatListener listener;
 
     SeatMapPanel(AccountService accounts, String myStudentId) {
         this.accounts = accounts;

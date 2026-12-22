@@ -3,6 +3,9 @@
  * succeed, so the program can show a useful message without telling a caller
  * anything about an account before the password has been checked.
  */
+package com.group9.labseat;
+
+
 public final class LoginResult {
     public enum Status {
         SUCCESS,

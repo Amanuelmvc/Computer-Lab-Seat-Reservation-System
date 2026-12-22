@@ -9,11 +9,14 @@ if errorlevel 1 (
   exit /b 1
 )
 echo Compiling the program ^(first run takes a few seconds^)...
-javac -d out *.java
+if exist build\classes rmdir /s /q build\classes
+mkdir build\classes
+dir /s /b src\main\java\*.java > build\sources.txt
+javac -d build\classes @build\sources.txt
 if errorlevel 1 (
   echo Compilation failed. Read the messages above.
   pause
   exit /b 1
 )
-java -cp out LabSeatGui
+java -cp build\classes com.group9.labseat.ui.swing.LabSeatGui
 if errorlevel 1 pause
