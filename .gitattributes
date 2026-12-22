@@ -6,6 +6,9 @@
 # out of the language statistics bar.
 *.md       linguist-detectable=false
 pom.xml    linguist-detectable=false
-*.sh       linguist-detectable=false
-*.command  linguist-detectable=false
-*.bat      linguist-detectable=false
+
+# The launchers are convenience helpers only; mark them generated as
+# well so they are never counted as the project's language.
+*.sh       linguist-detectable=false linguist-generated
+*.command  linguist-detectable=false linguist-generated
+*.bat      linguist-detectable=false linguist-generated
