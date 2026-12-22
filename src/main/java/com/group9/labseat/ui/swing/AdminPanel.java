@@ -626,10 +626,16 @@ class AdminPanel extends JPanel {
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
         JButton refresh = new JButton("Refresh");
         JButton save = new JButton("Save to a file...");
+        JButton csv = new JButton("Bookings as CSV...");
+        JButton ics = new JButton("Booking to calendar (.ics)...");
         refresh.addActionListener(event -> refreshReport());
         save.addActionListener(event -> saveReport());
+        csv.addActionListener(event -> exportCsvDialog());
+        ics.addActionListener(event -> exportIcsDialog());
         buttons.add(refresh);
         buttons.add(save);
+        buttons.add(csv);
+        buttons.add(ics);
         panel.add(buttons, BorderLayout.SOUTH);
         tabs.addTab("Usage report", panel);
     }
@@ -637,6 +643,58 @@ class AdminPanel extends JPanel {
     private void refreshReport() {
         reportArea.setText(ReportService.usageReportText(accounts(), reservations));
         reportArea.setCaretPosition(0);
+    }
+
+    private void exportCsvDialog() {
+        javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(
+                Path.of("reports").toFile());
+        chooser.setSelectedFile(Path.of("bookings.csv").toFile());
+        if (chooser.showSaveDialog(shell) != javax.swing.JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            java.nio.file.Files.writeString(chooser.getSelectedFile().toPath(),
+                    com.group9.labseat.export.CsvExporter.bookingsCsv(reservations),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            shell.flash("Bookings exported to " + chooser.getSelectedFile() + ".");
+        } catch (java.io.IOException exception) {
+            shell.flashError("The export failed: " + exception.getMessage());
+        }
+    }
+
+    private void exportIcsDialog() {
+        String value = JOptionPane.showInputDialog(shell,
+                "Booking id (from the Reservations tab):", "Calendar export",
+                JOptionPane.QUESTION_MESSAGE);
+        if (value == null || value.trim().isEmpty()) {
+            return;
+        }
+        com.group9.labseat.Booking booking = null;
+        for (com.group9.labseat.Booking candidate : reservations.getBookings()) {
+            if (candidate.getId() == Long.parseLong(value.trim())) {
+                booking = candidate;
+                break;
+            }
+        }
+        if (booking == null) {
+            shell.flashError("That booking was not found.");
+            return;
+        }
+        javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(
+                Path.of("reports").toFile());
+        chooser.setSelectedFile(Path.of("booking-" + booking.getId() + ".ics").toFile());
+        if (chooser.showSaveDialog(shell) != javax.swing.JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            java.nio.file.Files.writeString(chooser.getSelectedFile().toPath(),
+                    com.group9.labseat.export.IcsExporter.forBooking(booking,
+                            reservations.findLab(booking.getLabId())),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            shell.flash("Calendar file saved to " + chooser.getSelectedFile() + ".");
+        } catch (java.io.IOException exception) {
+            shell.flashError("The export failed: " + exception.getMessage());
+        }
     }
 
     private void saveReport() {

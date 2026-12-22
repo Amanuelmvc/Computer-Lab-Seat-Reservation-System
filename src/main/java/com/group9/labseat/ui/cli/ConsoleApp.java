@@ -513,7 +513,9 @@ public class ConsoleApp {
             System.out.println("13. Add a weekly schedule block");
             System.out.println("14. View the audit log");
             System.out.println("15. Set booking limits");
-            System.out.println("16. Log out");
+            System.out.println("16. Export bookings as CSV");
+            System.out.println("17. Export a booking to a calendar file");
+            System.out.println("18. Log out");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1":
@@ -562,10 +564,16 @@ public class ConsoleApp {
                     policyLimitsFlow();
                     break;
                 case "16":
+                    exportCsvFlow();
+                    break;
+                case "17":
+                    exportIcsFlow();
+                    break;
+                case "18":
                     loggedIn = false;
                     break;
                 default:
-                    System.out.println("Please choose a number from 1 to 16.");
+                    System.out.println("Please choose a number from 1 to 18.");
             }
         }
     }
@@ -663,6 +671,65 @@ public class ConsoleApp {
         } catch (NumberFormatException exception) {
             System.out.println("Kept " + current + ".");
             return current;
+        }
+    }
+
+    private void exportCsvFlow() throws IOException {
+        String fileName = readLine("File name (press Enter for reports/bookings.csv): ");
+        if (fileName.isEmpty()) {
+            fileName = "reports/bookings.csv";
+        }
+        Path target = Path.of(fileName);
+        if (Files.exists(target) && !readLine(target + " exists. Overwrite? (YES/no): ")
+                .equalsIgnoreCase("YES")) {
+            System.out.println("Export cancelled.");
+            return;
+        }
+        try {
+            if (target.getParent() != null) {
+                Files.createDirectories(target.getParent());
+            }
+            Files.writeString(target, com.group9.labseat.export.CsvExporter
+                    .bookingsCsv(reservations), StandardCharsets.UTF_8);
+            System.out.println("Bookings exported to " + target + ".");
+        } catch (IOException exception) {
+            System.out.println("The export failed: " + exception.getMessage());
+        }
+    }
+
+    private void exportIcsFlow() throws IOException {
+        long id = readInteger("Booking id (see My bookings): ");
+        Booking booking = null;
+        for (Booking candidate : reservations.getBookings()) {
+            if (candidate.getId() == id) {
+                booking = candidate;
+                break;
+            }
+        }
+        if (booking == null) {
+            System.out.println("That booking was not found.");
+            return;
+        }
+        Path target = Path.of(readLine("Calendar file (press Enter for reports/booking-"
+                + id + ".ics): "));
+        if (target.toString().isEmpty() || target.toString().isBlank()) {
+            target = Path.of("reports/booking-" + id + ".ics");
+        }
+        if (Files.exists(target) && !readLine(target + " exists. Overwrite? (YES/no): ")
+                .equalsIgnoreCase("YES")) {
+            System.out.println("Export cancelled.");
+            return;
+        }
+        try {
+            if (target.getParent() != null) {
+                Files.createDirectories(target.getParent());
+            }
+            Files.writeString(target, com.group9.labseat.export.IcsExporter
+                    .forBooking(booking, reservations.findLab(booking.getLabId())),
+                    StandardCharsets.UTF_8);
+            System.out.println("Calendar file saved to " + target + ".");
+        } catch (IOException exception) {
+            System.out.println("The export failed: " + exception.getMessage());
         }
     }
 

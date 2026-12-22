@@ -2,7 +2,7 @@
 
 ## Project Description
 
-This Java program helps students reserve seats in a computer lab. It opens as a desktop window (Swing) or, with the same commands, runs in the terminal — both front ends use the same accounts, business logic, and data file. Students can create accounts, sign in, and manage up to three reservations at a time, each recorded with the date and time it was made. An administrator can shape the labs, manage student accounts, review seat use, and export a usage report.
+This Java program manages seat reservations for a computer lab as a schedule-aware desktop and terminal application on one shared core. Students book a seat for a date and a start/end time (or a walk-in "book now" slot), check in when they arrive, and are released automatically when they do not show up. Administrators shape labs and opening hours, run class-time blocks and emergency closures, watch a live usage and no-show report, and keep an audit trail. All state is stored in an SQLite database, reached through repository interfaces so the storage can be swapped for PostgreSQL or a REST backend without touching the business rules. An existing plain-text data file (VERSION 4 or 5) is imported automatically and atomically on first use.
 
 ## Project Information
 
@@ -19,73 +19,89 @@ This Java program helps students reserve seats in a computer lab. It opens as a 
 4. Ammar Munir Mohammed
 5. Amanuel Tilahun Lemecha
 
-## Features
+## Building and Running
 
-- Create the first administrator account when the program starts for the first time
-- Run as a desktop window with a login screen, clickable seat map, forms, and tabs (LabSeatGui), or as the original terminal program (App) — both share one data file
-- Register and sign in as a student
-- View labs and their seats, reserve up to three seats at a time, change a reservation, or cancel one
-- Match account IDs regardless of letter case when reserving, changing, or cancelling seats
-- Say exactly why a seat cannot be reserved, such as the seat being taken or the reservation limit being reached
-- Suggest the first free seat when a student reserves without typing a seat number
-- Show the seats of a lab as a compact map with reserved seats and their owners listed
-- Let administrators add labs with 1 to 100 seats each, add seats to a lab, or remove the free seats at its end
-- Let administrators rename a lab or remove a lab that has no reservations
-- Let administrators register students, list accounts, and cancel any reservation
-- Let administrators deactivate a student account, reactivate it, or reset its password
-- Let administrators search student accounts by ID or name fragment
-- Let administrators view every reservation of one student, with the seat and the time
-- Let students and administrators change their own password
-- Show each student their own reservations, with the time of every reservation
-- Let students cancel a reservation straight from their reservation list
-- View a usage report for each lab and for all labs together, with occupancy percentages, the busiest lab, and account totals
-- Let administrators save the usage report to a text file
-- Save accounts and reservations in a local data file so they are still there after closing
-
-## Run the Program
-
-The easiest way after downloading the project (Code → Download ZIP) and extracting it:
-
-- **Windows:** double-click `run-desktop.bat`
-- **macOS:** double-click `run-desktop.command` (in Terminal: `sh run-desktop.command`)
-- **Linux:** run `sh run-desktop.sh`
-
-The launcher compiles the program and opens the desktop window. It needs a JDK (version 17 or newer, for example from [adoptium.net](https://adoptium.net)); if Java is missing it says so instead of failing silently.
-
-With Maven installed, the same steps are:
+The project builds with Maven (3.9+) and needs a JDK 17 or newer.
 
 ```text
-mvn -q -DskipTests package
-java -jar target/labseat-1.0.0.jar
+mvn -q -DskipTests package      # builds target/labseat-1.0.0.jar (fat jar)
+java -jar target/labseat-1.0.0.jar            # desktop window (Swing)
+java -cp target/labseat-1.0.0.jar com.group9.labseat.ui.cli.ConsoleApp   # terminal
 ```
 
-To run the terminal version instead, use `java -cp build/classes com.group9.labseat.ui.cli.ConsoleApp` after the launcher compiled it (or `mvn -q -DskipTests package` first).
+Without Maven, the double-click launchers compile only the main sources:
 
-The desktop window opens with a login screen. Students pick a lab and click a seat in the seat map to reserve it, cancel it, or move one of their reservations there; the administrator gets tabs for labs, student accounts, reservations, and the usage report. To use the terminal version instead, run `java -cp out App`.
+- **Windows:** double-click `run-desktop.bat`
+- **macOS:** double-click `run-desktop.command`
+- **Linux:** run `sh run-desktop.sh`
 
-The program creates `data/computer-lab-data.txt` the first time it saves information. Before every save the previous data file is copied to `data/computer-lab-data.txt.bak`, so the last working state is kept if a save or an edit goes wrong. Passwords are stored as salted hashes, not as plain text, and every new password must be at least 6 characters long and contain both letters and digits. Passwords are visible while typed in the terminal.
+These launchers need only a JDK; when SQLite is not on the classpath they automatically fall back to the plain-text data file, so the program still runs. Tests are built and run by Maven only.
 
-## Run the Tests
+## Data Storage and Migration
 
-The project uses JUnit 5 and Maven. The suite covers accounts, reservations, lab management, the data file formats and the printed reports, so a failing feature is caught before it is committed.
+- **SQLite (preferred):** the database lives at `data/labseat.db`. The schema evolves through numbered migrations (`PRAGMA user_version`; currently version 4). Writes run inside `BEGIN IMMEDIATE` transactions guarded by database triggers, so two users or two processes can never create overlapping active bookings for the same seat or overlapping slots for the same student — exactly one of the racing writers wins.
+- **Legacy import:** when the database is empty and `data/computer-lab-data.txt` exists, it is imported automatically. The whole file is parsed and validated first; bookings of inactive students are reconciled (dropped with a note); every accepted row is written in a single transaction, so a corrupted file leaves zero partial state. The source file is only ever read.
+- **Text fallback:** on machines without the SQLite driver the program uses `data/computer-lab-data.txt` (VERSION 5) with the same atomic backup-then-swap save as before.
+
+## Configuration
+
+- **Booking limits** (administrator → *Set booking limits*, or the desktop *Usage report* tab): minimum and maximum slot length, slot step, advance days, maximum upcoming bookings, hours per day, check-in grace, running-late hold, late-cancel cutoff, waitlist claim window, strike window and strike limit. They are stored in the `config` table and survive restarts.
+- **Per lab:** time zone (`Africa/Addis_Ababa` by default), opening minutes per day, closed weekdays, and holidays. A closing time earlier than the opening time models an overnight lab.
+
+## Features
+
+### Students
+- Register, sign in, and change their own password (policy: 8–128 characters, letters and digits)
+- Book a seat for a date, start time and end time, or a walk-in "book now" slot; pick a seat from the map or ask for the first free seat in the window
+- See live seat status — with privacy: students see *Reserved / Available / Maintenance*, never other students' names or IDs
+- Check in during the grace period, hold a seat once as "running late", check out early to free the remaining time
+- Reschedule atomically, extend only into a free following slot, shorten, or cancel — early and late cancellations are recorded differently
+- Join the waitlist for a lab and window; a freed window is offered with a claim deadline and in-app notification
+- Report a broken seat: it goes to maintenance, the booking is freed, and a free seat is suggested
+- Export a booking as an RFC 5545 calendar file (.ics)
+
+### Administrators
+- Multiple admin accounts; the last active administrator cannot be deactivated; one-time recovery codes; forced password change after a reset
+- Manage labs (add, rename, resize, remove), opening hours, weekends and holidays
+- Weekly class/exam blocks and one-off emergency closures: conflicting future bookings are cancelled automatically with zero penalty and the students are notified
+- Cancel any booking (state `ADMIN_CANCELLED`, mandatory-free), reset no-show strikes, view the audit log
+- Account tools: register students, search by ID or name, deactivate (releases bookings), reactivate, reset passwords
+- Usage report (occupancy, busiest lab, account totals), schedule report (booking states, no-show rate, busiest starting hours), safe CSV export with formula-injection escaping
+- Login lockout after repeated failures (sliding window, time-based unlock)
+
+### Background scheduler
+A daemon thread runs a pass every 30 seconds: it marks no-shows after the check-in deadline (adding strikes), completes ended sessions, and hands waitlist windows to the next student. Tests drive the same pass directly with an injected `Clock`, never with `Thread.sleep`.
+
+## Invariants
+
+- No overlapping active bookings per seat; no overlapping bounded slots per student; back-to-back (end == next start) is allowed
+- Walk-in reservations stay open-ended and keep the original behaviour
+- Only active, non-paused student accounts can book (booking pauses after repeated no-shows)
+- Moves and extensions are atomic; a failure reverts; no-op self-moves are rejected
+- A corrupted import leaves zero partial state; at least one active admin always exists
+- Blackouts and closures never issue penalties
+- Empty states (no labs, seats, users or bookings) render without division by zero
+
+## Running the Tests
 
 ```text
 mvn test
 ```
 
-## How It Works
+The JUnit 5 suite covers the original 38 behaviour checks plus security (policy, versioned hashes, lockout, multi-admin, recovery codes), the SQLite store (migrations, triggers, atomic import), concurrency races, the scheduling engine (slots, open hours, holidays, check-in, no-shows, strikes, waitlist, blocks, closures, maintenance) and the exports (CSV escaping, ICS, report empty states) — 89 checks in total.
 
-1. The first start asks for one administrator account, then shows the login screen of the desktop window.
-2. Students register in the login window and sign in. In the student window they pick a lab, click a free seat in the map to reserve it (or ask for the first free seat), cancel or move a reservation, and change their password.
-3. The administrator works through tabs: labs (add, rename, resize, remove, inspect the seat map), student accounts (register, search, deactivate, reactivate, reset password), reservations (cancel any seat), and the usage report (view or save to a file).
-4. Every change is written to `data/computer-lab-data.txt` immediately, so nothing is lost when the program closes.
+## Project Structure
 
-## Account Status and Data Files
-
-A student account is either active or inactive. An inactive student cannot sign in, and the reservations of a student are cancelled when the administrator deactivates the account. Only an administrator can reactivate it or reset its password. The password is always checked before the account status is reported, so a wrong password never reveals that an account exists or is inactive.
-
-The data file uses version 4, and every booking records the date and time it was reserved. Files saved by earlier versions of the program (versions 3 and 2, and the original single-lab format) are still loaded, and they are saved again in the current format the next time data is written. A file written by this version cannot be read by an older build of the program.
-
-## Project Status
-
-This project has a desktop window (Swing) and a terminal front end on top of one shared service layer, with local file storage and a dependency-free test suite that ships with the code. Administrators can add multiple labs of 1 to 100 seats each, add or remove the free seats of a lab, rename a lab, or remove a lab that has no reservations. Students can hold up to three reservations, see the seats as a clickable map, let the program suggest a free seat, and cancel straight from their reservation list. Reservations keep the date and time they were made. Administrators can search student accounts, inspect the reservations of one student, deactivate or reactivate accounts, and reset passwords; every user can change their own password. The usage report shows occupancy, the busiest lab and account totals, and can be saved to a text file. Every save backs up the previous data file, and data from older program versions still loads. Existing single-lab data is loaded into a default lab named "Main Lab".
+```text
+src/main/java/com/group9/labseat/
+    domain and services (User, Lab, Seat, Booking, AccountService,
+    ReservationService, ReportService, Bootstrap, Persistence, ...)
+    repo/      repository interfaces and records (swap SQLite for anything)
+    store/     SqliteStore with schema migrations and overlap triggers
+    export/    safe CSV and ICS builders
+    ui/cli/    terminal front end (ConsoleApp)
+    ui/swing/  desktop front end (LabSeatGui, StudentPanel, AdminPanel, SeatMapPanel)
+src/test/java/com/group9/labseat/   JUnit 5 suite
+run-desktop.bat / .command / .sh    double-click launchers
+pom.xml                             Maven build (JUnit 5, SQLite, shade plugin)
+```

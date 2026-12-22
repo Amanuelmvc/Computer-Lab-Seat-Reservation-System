@@ -1,5 +1,8 @@
 package com.group9.labseat;
 
+import java.time.ZoneId;
+import java.util.List;
+
 /**
  * Builds the plain-text usage report that the terminal and the desktop
  * front ends both show, so the numbers are computed in exactly one place.
@@ -60,6 +63,57 @@ public final class ReportService {
                         .append(user.isActive() ? "" : " [inactive]").append(": ")
                         .append(reservations.getReservationCount(user.getId())).append('\n');
             }
+        }
+        return text.toString();
+    }
+
+    /** Booking states, no-show rate and the busiest starting hours. */
+    public static String scheduleReportText(ReservationService reservations) {
+        StringBuilder text = new StringBuilder("Booking schedule report\n\n");
+        List<Booking> bookings = reservations.getBookings();
+        int[] stateCounts = new int[BookingState.values().length];
+        for (Booking booking : bookings) {
+            stateCounts[booking.getState().ordinal()]++;
+        }
+        for (BookingState state : BookingState.values()) {
+            text.append(String.format("%-15s", state)).append(stateCounts[state.ordinal()])
+                    .append('\n');
+        }
+        int completed = stateCounts[BookingState.COMPLETED.ordinal()];
+        int noShows = stateCounts[BookingState.NO_SHOW.ordinal()];
+        text.append('\n');
+        if (completed + noShows == 0) {
+            text.append("No-show rate: no completed sessions yet.\n");
+        } else {
+            text.append("No-show rate: ")
+                    .append(Math.round(noShows * 100.0 / (completed + noShows)))
+                    .append("% (").append(noShows).append(" no-shows of ")
+                    .append(completed + noShows).append(" expected sessions)\n");
+        }
+        int[] hourCounts = new int[24];
+        for (Booking booking : bookings) {
+            Lab lab = reservations.findLab(booking.getLabId());
+            ZoneId zone = ZoneId.of(lab == null ? ZoneId.systemDefault().getId()
+                    : lab.getZoneId());
+            hourCounts[java.time.LocalDateTime.ofInstant(
+                    java.time.Instant.ofEpochMilli(booking.getStartMs()), zone).getHour()]++;
+        }
+        text.append("\nBusiest starting hours (lab local time):\n");
+        Integer[] hours = new Integer[24];
+        for (int hour = 0; hour < 24; hour++) {
+            hours[hour] = hour;
+        }
+        java.util.Arrays.sort(hours, (a, b) -> hourCounts[b] - hourCounts[a]);
+        for (int index = 0; index < 3; index++) {
+            int hour = hours[index];
+            if (hourCounts[hour] == 0) {
+                break;
+            }
+            text.append(String.format("%02d:00", hour)).append(" - ")
+                    .append(hourCounts[hour]).append(" booking(s)\n");
+        }
+        if (bookings.isEmpty()) {
+            text.append("No bookings yet.\n");
         }
         return text.toString();
     }
