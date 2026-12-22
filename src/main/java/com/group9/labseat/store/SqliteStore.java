@@ -3,14 +3,22 @@ package com.group9.labseat.store;
 import com.group9.labseat.repo.AccountRepository;
 import com.group9.labseat.repo.BookingRecord;
 import com.group9.labseat.repo.BookingRepository;
+import com.group9.labseat.repo.ConfigRepository;
 import com.group9.labseat.repo.LabRecord;
 import com.group9.labseat.repo.LabRepository;
 import com.group9.labseat.repo.OverlapConflictException;
+import com.group9.labseat.repo.AuditRecord;
+import com.group9.labseat.repo.BlockRecord;
+import com.group9.labseat.repo.NotificationRecord;
+import com.group9.labseat.repo.ScheduleRepository;
 import com.group9.labseat.repo.SeatRecord;
+import com.group9.labseat.repo.StrikeRecord;
 import com.group9.labseat.repo.UserRecord;
+import com.group9.labseat.repo.WaitlistRecord;
 
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.time.DayOfWeek;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -26,9 +34,9 @@ import java.util.List;
  * through numbered migrations tracked with PRAGMA user_version.
  */
 public final class SqliteStore implements AccountRepository, LabRepository, BookingRepository,
-        AutoCloseable {
+        ScheduleRepository, ConfigRepository, AutoCloseable {
 
-    public static final int SCHEMA_VERSION = 3;
+    public static final int SCHEMA_VERSION = 4;
     private static final String OPEN_ENDED = String.valueOf(Long.MAX_VALUE);
 
     private final Connection connection;
@@ -56,6 +64,9 @@ public final class SqliteStore implements AccountRepository, LabRepository, Book
         }
         if (version < 3) {
             applyMigration3();
+        }
+        if (version < 4) {
+            applyMigration4();
         }
         try (Statement statement = connection.createStatement()) {
             statement.execute("PRAGMA user_version = " + SCHEMA_VERSION);
@@ -151,6 +162,31 @@ public final class SqliteStore implements AccountRepository, LabRepository, Book
         }
     }
 
+    private void applyMigration4() throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.executeUpdate("ALTER TABLE labs ADD COLUMN open_minute INTEGER"
+                    + " NOT NULL DEFAULT 480");
+            statement.executeUpdate("ALTER TABLE labs ADD COLUMN close_minute INTEGER"
+                    + " NOT NULL DEFAULT 1320");
+            statement.executeUpdate("ALTER TABLE labs ADD COLUMN closed_days TEXT"
+                    + " NOT NULL DEFAULT ''");
+            statement.executeUpdate("ALTER TABLE labs ADD COLUMN holidays TEXT"
+                    + " NOT NULL DEFAULT ''");
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS strikes ("
+                    + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    + "student_id TEXT NOT NULL, at_ms INTEGER NOT NULL,"
+                    + "reason TEXT NOT NULL, waived INTEGER NOT NULL DEFAULT 0"
+                    + " CHECK (waived IN (0,1)))");
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS waitlist ("
+                    + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    + "lab_id TEXT NOT NULL, student_id TEXT NOT NULL,"
+                    + "start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,"
+                    + "joined_ms INTEGER NOT NULL,"
+                    + "status TEXT NOT NULL DEFAULT 'WAITING',"
+                    + "offer_until_ms INTEGER)");
+        }
+    }
+
     private void applyMigration2() throws SQLException {
         try (Statement statement = connection.createStatement()) {
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS audit_log ("
@@ -233,11 +269,14 @@ public final class SqliteStore implements AccountRepository, LabRepository, Book
         List<LabRecord> labs = new ArrayList<>();
         try (Statement statement = connection.createStatement();
              ResultSet rows = statement.executeQuery(
-                     "SELECT id, name, zone_id FROM labs ORDER BY id")) {
+                     "SELECT id, name, zone_id, open_minute, close_minute, closed_days,"
+                             + " holidays FROM labs ORDER BY id")) {
             while (rows.next()) {
                 String labId = rows.getString(1);
                 labs.add(new LabRecord(labId, rows.getString(2), rows.getString(3),
-                        readSeats(labId)));
+                        readSeats(labId),
+                        new LabRecord.ScheduleSpec(rows.getInt(4), rows.getInt(5),
+                                rows.getString(6), rows.getString(7))));
             }
         }
         return labs;
@@ -271,12 +310,19 @@ public final class SqliteStore implements AccountRepository, LabRepository, Book
 
     private void upsertLabRow(LabRecord lab) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO labs (id, name, zone_id) VALUES (?,?,?)"
+                "INSERT INTO labs (id, name, zone_id, open_minute, close_minute,"
+                        + " closed_days, holidays) VALUES (?,?,?,?,?,?,?)"
                         + " ON CONFLICT(id) DO UPDATE SET name=excluded.name,"
-                        + " zone_id=excluded.zone_id")) {
+                        + " zone_id=excluded.zone_id, open_minute=excluded.open_minute,"
+                        + " close_minute=excluded.close_minute,"
+                        + " closed_days=excluded.closed_days, holidays=excluded.holidays")) {
             statement.setString(1, lab.id());
             statement.setString(2, lab.name());
             statement.setString(3, lab.zoneId());
+            statement.setInt(4, lab.schedule().openMinute());
+            statement.setInt(5, lab.schedule().closeMinute());
+            statement.setString(6, lab.schedule().closedDays());
+            statement.setString(7, lab.schedule().holidays());
             statement.executeUpdate();
         }
         try (PreparedStatement statement = connection.prepareStatement(
@@ -424,6 +470,255 @@ public final class SqliteStore implements AccountRepository, LabRepository, Book
         try (PreparedStatement statement = connection.prepareStatement(
                 "DELETE FROM bookings WHERE lab_id = ?")) {
             statement.setString(1, labId);
+            statement.executeUpdate();
+        }
+    }
+
+    // ------------------------------------------------ schedule + config
+
+    @Override
+    public void appendAudit(String actor, String action, String detail, long atMs)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO audit_log (actor, action, detail, at_ms) VALUES (?,?,?,?)")) {
+            statement.setString(1, actor);
+            statement.setString(2, action);
+            statement.setString(3, detail);
+            statement.setLong(4, atMs);
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public List<AuditRecord> findAudit() throws SQLException {
+        List<AuditRecord> entries = new ArrayList<>();
+        try (Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery(
+                     "SELECT id, actor, action, detail, at_ms FROM audit_log ORDER BY id")) {
+            while (rows.next()) {
+                entries.add(new AuditRecord(rows.getLong(1), rows.getString(2),
+                        rows.getString(3), rows.getString(4), rows.getLong(5)));
+            }
+        }
+        return entries;
+    }
+
+    @Override
+    public void appendNotification(String userId, String message, long atMs)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO notifications (user_id, message, created_ms, read)"
+                        + " VALUES (?,?,?,0)")) {
+            statement.setString(1, userId);
+            statement.setString(2, message);
+            statement.setLong(3, atMs);
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public List<NotificationRecord> findNotifications(String userId) throws SQLException {
+        List<NotificationRecord> entries = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT id, user_id, message, created_ms, read FROM notifications"
+                        + " WHERE user_id = ? ORDER BY id")) {
+            statement.setString(1, userId);
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    entries.add(new NotificationRecord(rows.getLong(1), rows.getString(2),
+                            rows.getString(3), rows.getLong(4), rows.getInt(5) == 1));
+                }
+            }
+        }
+        return entries;
+    }
+
+    @Override
+    public void markNotificationRead(long id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE notifications SET read = 1 WHERE id = ?")) {
+            statement.setLong(1, id);
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public void insertStrike(String studentId, long atMs, String reason) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO strikes (student_id, at_ms, reason, waived) VALUES (?,?,?,0)")) {
+            statement.setString(1, studentId);
+            statement.setLong(2, atMs);
+            statement.setString(3, reason);
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public List<StrikeRecord> findStrikes() throws SQLException {
+        List<StrikeRecord> strikes = new ArrayList<>();
+        try (Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery(
+                     "SELECT id, student_id, at_ms, reason, waived FROM strikes ORDER BY id")) {
+            while (rows.next()) {
+                strikes.add(new StrikeRecord(rows.getLong(1), rows.getString(2),
+                        rows.getLong(3), rows.getString(4), rows.getInt(5) == 1));
+            }
+        }
+        return strikes;
+    }
+
+    @Override
+    public void waiveStrikes(String studentId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE strikes SET waived = 1 WHERE student_id = ?")) {
+            statement.setString(1, studentId);
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public void insertWaitlist(WaitlistRecord entry) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO waitlist (lab_id, student_id, start_ms, end_ms, joined_ms,"
+                        + " status, offer_until_ms) VALUES (?,?,?,?,?,?,?)",
+                Statement.RETURN_GENERATED_KEYS)) {
+            statement.setString(1, entry.labId());
+            statement.setString(2, entry.studentId());
+            statement.setLong(3, entry.startMs());
+            statement.setLong(4, entry.endMs());
+            statement.setLong(5, entry.joinedMs());
+            statement.setString(6, entry.status());
+            if (entry.offerUntilMs() == null) {
+                statement.setNull(7, java.sql.Types.BIGINT);
+            } else {
+                statement.setLong(7, entry.offerUntilMs());
+            }
+            statement.executeUpdate();
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                keys.next();
+            }
+        }
+    }
+
+    @Override
+    public List<WaitlistRecord> findWaitlist() throws SQLException {
+        List<WaitlistRecord> entries = new ArrayList<>();
+        try (Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery(
+                     "SELECT id, lab_id, student_id, start_ms, end_ms, joined_ms, status,"
+                             + " offer_until_ms FROM waitlist ORDER BY id")) {
+            while (rows.next()) {
+                entries.add(new WaitlistRecord(rows.getLong(1), rows.getString(2),
+                        rows.getString(3), rows.getLong(4), rows.getLong(5), rows.getLong(6),
+                        rows.getString(7),
+                        rows.getObject(8) == null ? null : rows.getLong(8)));
+            }
+        }
+        return entries;
+    }
+
+    @Override
+    public void updateWaitlist(WaitlistRecord entry) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE waitlist SET status = ?, offer_until_ms = ? WHERE id = ?")) {
+            statement.setString(1, entry.status());
+            if (entry.offerUntilMs() == null) {
+                statement.setNull(2, java.sql.Types.BIGINT);
+            } else {
+                statement.setLong(2, entry.offerUntilMs());
+            }
+            statement.setLong(3, entry.id());
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public void insertBlock(String labId, String reason, boolean weekly, String day,
+            Integer startMinute, Integer endMinute, Long startMs, Long endMs)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO blackouts (lab_id, reason, weekly, day_of_week, start_minute,"
+                        + " end_minute, start_ms, end_ms) VALUES (?,?,?,?,?,?,?,?)")) {
+            statement.setString(1, labId);
+            statement.setString(2, reason);
+            statement.setInt(3, weekly ? 1 : 0);
+            if (day == null) {
+                statement.setNull(4, java.sql.Types.INTEGER);
+            } else {
+                statement.setString(4, day);
+            }
+            if (startMinute == null) {
+                statement.setNull(5, java.sql.Types.INTEGER);
+            } else {
+                statement.setInt(5, startMinute);
+            }
+            if (endMinute == null) {
+                statement.setNull(6, java.sql.Types.INTEGER);
+            } else {
+                statement.setInt(6, endMinute);
+            }
+            if (startMs == null) {
+                statement.setNull(7, java.sql.Types.BIGINT);
+            } else {
+                statement.setLong(7, startMs);
+            }
+            if (endMs == null) {
+                statement.setNull(8, java.sql.Types.BIGINT);
+            } else {
+                statement.setLong(8, endMs);
+            }
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public List<BlockRecord> findBlocks() throws SQLException {
+        List<BlockRecord> blocks = new ArrayList<>();
+        try (Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery(
+                     "SELECT id, lab_id, reason, weekly, day_of_week, start_minute,"
+                             + " end_minute, start_ms, end_ms FROM blackouts ORDER BY id")) {
+            while (rows.next()) {
+                blocks.add(new BlockRecord(rows.getLong(1),
+                        rows.getObject(2) == null ? null : rows.getString(2),
+                        rows.getString(3), rows.getInt(4) == 1,
+                        rows.getObject(5) == null ? null : DayOfWeek.valueOf(rows.getString(5)),
+                        rows.getObject(6) == null ? null : rows.getInt(6),
+                        rows.getObject(7) == null ? null : rows.getInt(7),
+                        rows.getObject(8) == null ? null : rows.getLong(8),
+                        rows.getObject(9) == null ? null : rows.getLong(9)));
+            }
+        }
+        return blocks;
+    }
+
+    @Override
+    public void deleteBlock(long id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "DELETE FROM blackouts WHERE id = ?")) {
+            statement.setLong(1, id);
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public String getConfig(String key) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT value FROM config WHERE key = ?")) {
+            statement.setString(1, key);
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next() ? rows.getString(1) : null;
+            }
+        }
+    }
+
+    @Override
+    public void putConfig(String key, String value) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO config (key, value) VALUES (?,?)"
+                        + " ON CONFLICT(key) DO UPDATE SET value=excluded.value")) {
+            statement.setString(1, key);
+            statement.setString(2, value);
             statement.executeUpdate();
         }
     }

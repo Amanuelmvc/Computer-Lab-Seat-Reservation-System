@@ -59,6 +59,7 @@ public class LabSeatGui extends JFrame {
                 LabSeatGui gui = new LabSeatGui(handle);
                 gui.setVisible(true);
                 gui.showFirstAdminIfNeeded();
+                gui.startBackgroundScheduler();
             } catch (IOException exception) {
                 JOptionPane.showMessageDialog(null, "Could not load the saved data: "
                         + exception.getMessage(), "Startup error", JOptionPane.ERROR_MESSAGE);
@@ -355,4 +356,13 @@ public class LabSeatGui extends JFrame {
     User currentUser() {
         return currentUser;
     }
+
+    /** Starts the periodic pass that releases no-shows and completes ended slots. */
+    public void startBackgroundScheduler() {
+        if (scheduler == null) {
+            scheduler = new Scheduler(reservations, 30);
+        }
+    }
+
+    private transient Scheduler scheduler;
 }

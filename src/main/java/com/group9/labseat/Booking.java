@@ -11,7 +11,7 @@ public final class Booking {
     private String labId;
     private int seatNumber;
     private final String studentId;
-    private final long startMs;
+    private long startMs;
     private Long endMs;
     private BookingState state;
     private final long createdMs;
@@ -86,6 +86,18 @@ public final class Booking {
 
     void setId(long id) {
         this.id = id;
+    }
+
+    void setTimes(long startMs, long endMs) {
+        if (endMs <= startMs) {
+            throw new IllegalArgumentException("The end of a booking must be after its start.");
+        }
+        this.startMs = startMs;
+        this.endMs = endMs;
+    }
+
+    void setEndMs(long endMs) {
+        this.endMs = endMs;
     }
 
     void moveTo(String newLabId, int newSeatNumber) {

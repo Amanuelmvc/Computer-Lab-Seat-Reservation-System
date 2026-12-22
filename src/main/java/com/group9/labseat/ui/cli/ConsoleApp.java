@@ -85,6 +85,15 @@ public class ConsoleApp {
 
     void run() throws IOException {
         createFirstAdminIfNeeded();
+        Scheduler scheduler = new Scheduler(reservations, 30);
+        try {
+            runMenuLoop();
+        } finally {
+            scheduler.stop();
+        }
+    }
+
+    private void runMenuLoop() throws IOException {
         boolean running = true;
         while (running) {
             System.out.println("\nComputer Lab Seat Reservation");
