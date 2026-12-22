@@ -246,7 +246,7 @@ public class LabSeatGui extends JFrame {
         JPanel form = new JPanel(new GridLayout(0, 1, 4, 4));
         form.add(new JLabel("Current password:"));
         form.add(current);
-        form.add(new JLabel("New password (at least 6 characters, letters and digits):"));
+        form.add(new JLabel("New password (at least 8 characters, letters and digits):"));
         form.add(changed);
         form.add(new JLabel("Repeat the new password:"));
         form.add(repeated);
@@ -285,7 +285,7 @@ public class LabSeatGui extends JFrame {
             form.add(new JLabel("First start: create the administrator account."));
             form.add(labeled("Administrator ID:", id));
             form.add(labeled("Administrator name:", name));
-            form.add(labeled("Password (at least 6 characters, letters and digits):", password));
+            form.add(labeled("Password (at least 8 characters, letters and digits):", password));
             int choice = JOptionPane.showConfirmDialog(this, form,
                     "Create the administrator", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE);

@@ -77,7 +77,7 @@ public class ConsoleApp {
         while (!accounts.hasAdmin()) {
             String id = readLine("Administrator ID: ");
             String name = readLine("Administrator name: ");
-            char[] password = readLine("Password (at least 6 characters, letters and digits): ").toCharArray();
+            char[] password = readLine("Password (at least 8 characters, letters and digits): ").toCharArray();
             try {
                 accounts.createAdmin(id, name, password);
                 saveData();
@@ -91,7 +91,7 @@ public class ConsoleApp {
     private void registerStudent() throws IOException {
         String id = readLine("Student ID: ");
         String name = readLine("Student name: ");
-        char[] password = readLine("Password (at least 6 characters, letters and digits): ").toCharArray();
+        char[] password = readLine("Password (at least 8 characters, letters and digits): ").toCharArray();
         try {
             accounts.registerStudent(id, name, password);
             saveData();
@@ -558,7 +558,7 @@ public class ConsoleApp {
 
     private void changePassword(User user) throws IOException {
         char[] currentPassword = readLine("Current password: ").toCharArray();
-        char[] newPassword = readLine("New password (at least 6 characters, letters and digits): ").toCharArray();
+        char[] newPassword = readLine("New password (at least 8 characters, letters and digits): ").toCharArray();
         char[] repeatedPassword = readLine("Repeat the new password: ").toCharArray();
         try {
             if (!Arrays.equals(newPassword, repeatedPassword)) {
@@ -688,7 +688,7 @@ public class ConsoleApp {
 
     private void resetStudentPassword() throws IOException {
         String id = readLine("Student ID: ");
-        char[] password = readLine("New password (at least 6 characters, letters and digits): ").toCharArray();
+        char[] password = readLine("New password (at least 8 characters, letters and digits): ").toCharArray();
         try {
             accounts.resetPassword(id, password);
             saveData();

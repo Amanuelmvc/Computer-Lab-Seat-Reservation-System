@@ -19,17 +19,17 @@ public class LegacyChecksTest {
     void testRegisterAndLogin() throws Exception {
         AccountService accounts = new AccountService();
         Admin admin = accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
-        Student student = accounts.registerStudent("stu1", "Student One", password("pass123"));
+        Student student = accounts.registerStudent("stu1", "Student One", password("pass1234"));
 
         check(accounts.hasAdmin(), "an administrator exists");
         check(accounts.getUsers().size() == 2, "two accounts are stored");
-        check(accounts.authenticate("stu1", password("pass123")) == student,
+        check(accounts.authenticate("stu1", password("pass1234")) == student,
                 "the student can log in");
         check(accounts.authenticate("admin1", password("admin123")) == admin,
                 "the administrator can log in");
-        check(accounts.authenticate("stu1", password("wrong12")) == null,
+        check(accounts.authenticate("stu1", password("wrong123")) == null,
                 "a wrong password is rejected");
-        check(accounts.authenticate("nobody", password("pass123")) == null,
+        check(accounts.authenticate("nobody", password("pass1234")) == null,
                 "an unknown ID is rejected");
     }
 
@@ -37,14 +37,14 @@ public class LegacyChecksTest {
     void testRegistrationValidation() {
         AccountService accounts = new AccountService();
 
-        expectInvalid(() -> accounts.registerStudent("", "Student One", password("pass123")),
+        expectInvalid(() -> accounts.registerStudent("", "Student One", password("pass1234")),
                 "a blank ID");
-        expectInvalid(() -> accounts.registerStudent("stu1", "   ", password("pass123")),
+        expectInvalid(() -> accounts.registerStudent("stu1", "   ", password("pass1234")),
                 "a blank name");
         expectInvalid(() -> accounts.registerStudent("stu1", "Student One", password("abc")),
                 "a short password");
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
-        expectInvalid(() -> accounts.registerStudent("STU1", "Another", password("pass123")),
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
+        expectInvalid(() -> accounts.registerStudent("STU1", "Another", password("pass1234")),
                 "a duplicate ID that differs only in case");
         check(accounts.getUsers().size() == 1, "only one account is stored");
     }
@@ -53,19 +53,19 @@ public class LegacyChecksTest {
     void testDeactivateBlocksLoginAndCancelsReservations() {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
         reservations.addLab("Main Lab", 10);
         check(reservations.reserveSeat("L1", 3, "stu1"), "the seat is reserved");
 
         check(accounts.deactivateStudent("stu1"), "the first deactivation changes the account");
         check(!accounts.deactivateStudent("stu1"), "a second deactivation changes nothing");
 
-        LoginResult blocked = accounts.login("stu1", password("pass123"));
+        LoginResult blocked = accounts.login("stu1", password("pass1234"));
         check(blocked.getStatus() == LoginResult.Status.INACTIVE_ACCOUNT,
                 "the account reports that it is inactive");
-        check(accounts.authenticate("stu1", password("pass123")) == null,
+        check(accounts.authenticate("stu1", password("pass1234")) == null,
                 "the original authenticate method also refuses the account");
-        check(accounts.login("stu1", password("wrong12")).getStatus()
+        check(accounts.login("stu1", password("wrong123")).getStatus()
                 == LoginResult.Status.WRONG_PASSWORD,
                 "a wrong password is reported before the account status");
 
@@ -90,12 +90,12 @@ public class LegacyChecksTest {
     @Test
     void testReactivateRestoresLogin() {
         AccountService accounts = new AccountService();
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
 
         check(accounts.deactivateStudent("stu1"), "the student is deactivated");
         check(accounts.activateStudent("stu1"), "the student is activated again");
         check(!accounts.activateStudent("stu1"), "a second activation changes nothing");
-        check(accounts.authenticate("stu1", password("pass123")) != null,
+        check(accounts.authenticate("stu1", password("pass1234")) != null,
                 "the student can log in again");
     }
 
@@ -103,7 +103,7 @@ public class LegacyChecksTest {
     void testAccountManagementRejectsUnknownAndAdmin() {
         AccountService accounts = new AccountService();
         accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
 
         expectInvalid(() -> accounts.deactivateStudent("nobody"), "an unknown ID");
         expectInvalid(() -> accounts.deactivateStudent("admin1"), "the administrator account");
@@ -113,7 +113,7 @@ public class LegacyChecksTest {
                 "an unknown ID");
         expectInvalid(() -> accounts.resetPassword("admin1", password("newpass123")),
                 "the administrator account");
-        expectInvalid(() -> accounts.changePassword("nobody", password("pass123"),
+        expectInvalid(() -> accounts.changePassword("nobody", password("pass1234"),
                 password("newpass123")), "an unknown ID");
         check(accounts.authenticate("admin1", password("admin123")) != null,
                 "the administrator account still works");
@@ -122,10 +122,10 @@ public class LegacyChecksTest {
     @Test
     void testResetPassword() {
         AccountService accounts = new AccountService();
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
 
         accounts.resetPassword("stu1", password("newpass123"));
-        check(accounts.authenticate("stu1", password("pass123")) == null,
+        check(accounts.authenticate("stu1", password("pass1234")) == null,
                 "the old password stops working");
         check(accounts.authenticate("stu1", password("newpass123")) != null,
                 "the new password works");
@@ -139,21 +139,21 @@ public class LegacyChecksTest {
     @Test
     void testChangePassword() {
         AccountService accounts = new AccountService();
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
 
-        expectInvalid(() -> accounts.changePassword("stu1", password("wrong12"),
-                password("next123")), "a wrong current password");
-        expectInvalid(() -> accounts.changePassword("stu1", password("pass123"),
+        expectInvalid(() -> accounts.changePassword("stu1", password("wrong123"),
+                password("next1234")), "a wrong current password");
+        expectInvalid(() -> accounts.changePassword("stu1", password("pass1234"),
                 password("abc")), "a short new password");
-        expectInvalid(() -> accounts.changePassword("stu1", password("pass123"),
-                password("pass123")), "a new password equal to the current one");
-        check(accounts.authenticate("stu1", password("pass123")) != null,
+        expectInvalid(() -> accounts.changePassword("stu1", password("pass1234"),
+                password("pass1234")), "a new password equal to the current one");
+        check(accounts.authenticate("stu1", password("pass1234")) != null,
                 "rejected changes keep the old password");
 
-        accounts.changePassword("stu1", password("pass123"), password("next123"));
-        check(accounts.authenticate("stu1", password("pass123")) == null,
+        accounts.changePassword("stu1", password("pass1234"), password("next1234"));
+        check(accounts.authenticate("stu1", password("pass1234")) == null,
                 "the old password stops working");
-        check(accounts.authenticate("stu1", password("next123")) != null,
+        check(accounts.authenticate("stu1", password("next1234")) != null,
                 "the new password works");
     }
 
@@ -176,16 +176,16 @@ public class LegacyChecksTest {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
         accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
-        accounts.registerStudent("stu2", "Student Two", password("pass456"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
+        accounts.registerStudent("stu2", "Student Two", password("pass4567"));
         reservations.addLab("Main Lab", 10);
         reservations.reserveSeat("L1", 2, "stu1");
         accounts.deactivateStudent("stu2");
         new DataStore(file).save(accounts, reservations);
 
         List<String> saved = Files.readAllLines(file, StandardCharsets.UTF_8);
-        check("VERSION\t4".equals(saved.get(0)), "the file uses data version 4");
-        check(saved.stream().anyMatch(line -> line.endsWith("\tINACTIVE")),
+        check("VERSION\t5".equals(saved.get(0)), "the file uses data version 5");
+        check(saved.stream().anyMatch(line -> line.contains("\tINACTIVE\t")),
                 "the inactive status is written to the file");
 
         AccountService loadedAccounts = new AccountService();
@@ -197,9 +197,9 @@ public class LegacyChecksTest {
         check(loadedReservations.getReservedSeatCount("L1") == 1, "the reservation is loaded");
         check(loadedReservations.findLab("L1").getSeats().get(1).getReservedAt() != null,
                 "the reservation time is loaded");
-        check(loadedAccounts.authenticate("stu1", password("pass123")) != null,
+        check(loadedAccounts.authenticate("stu1", password("pass1234")) != null,
                 "the password survives the save");
-        check(loadedAccounts.login("stu2", password("pass456")).getStatus()
+        check(loadedAccounts.login("stu2", password("pass4567")).getStatus()
                 == LoginResult.Status.INACTIVE_ACCOUNT, "the inactive account cannot log in");
     }
 
@@ -230,7 +230,7 @@ public class LegacyChecksTest {
         Path file = newDataFile();
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
         reservations.addLab("Main Lab", 10);
         reservations.reserveSeat("L1", 2, "stu1");
         String savedTime = reservations.findLab("L1").getSeats().get(1).getReservedAt();
@@ -245,7 +245,7 @@ public class LegacyChecksTest {
     @Test
     void testVersionThreeFileLoads() throws Exception {
         Path file = newDataFile();
-        String studentHash = PasswordHasher.hash(password("pass123"));
+        String studentHash = PasswordHasher.hash(password("pass1234"));
         Files.write(file, List.of(
                 "VERSION\t3",
                 "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
@@ -265,7 +265,7 @@ public class LegacyChecksTest {
     @Test
     void testBadReservationTimeRejected() throws Exception {
         Path file = newDataFile();
-        String studentHash = PasswordHasher.hash(password("pass123"));
+        String studentHash = PasswordHasher.hash(password("pass1234"));
         Files.write(file, List.of(
                 "VERSION\t4",
                 "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
@@ -281,7 +281,7 @@ public class LegacyChecksTest {
         Path backup = file.resolveSibling(file.getFileName() + ".bak");
         backup.toFile().deleteOnExit();
         AccountService accounts = new AccountService();
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
         ReservationService reservations = new ReservationService();
         reservations.addLab("Main Lab", 10);
 
@@ -307,7 +307,7 @@ public class LegacyChecksTest {
     void testVersionTwoFileLoads() throws Exception {
         Path file = newDataFile();
         String adminHash = PasswordHasher.hash(password("admin123"));
-        String studentHash = PasswordHasher.hash(password("pass123"));
+        String studentHash = PasswordHasher.hash(password("pass1234"));
         Files.write(file, List.of(
                 "VERSION\t2",
                 "USER\tADMIN\t" + encode("admin1") + "\t" + encode("Lab Admin") + "\t" + adminHash,
@@ -324,14 +324,14 @@ public class LegacyChecksTest {
         check(accounts.findById("stu1").isActive(), "a version 2 account is active");
         check(reservations.findLab("L1").getSeatCount() == 10, "the lab is loaded");
         check(reservations.getReservedSeatCount("L1") == 1, "the booking is loaded");
-        check(accounts.authenticate("stu1", password("pass123")) != null,
+        check(accounts.authenticate("stu1", password("pass1234")) != null,
                 "the version 2 password still works");
     }
 
     @Test
     void testLegacyFileLoads() throws Exception {
         Path file = newDataFile();
-        String studentHash = PasswordHasher.hash(password("pass123"));
+        String studentHash = PasswordHasher.hash(password("pass1234"));
         Files.write(file, List.of(
                 "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
                         + studentHash,
@@ -347,7 +347,7 @@ public class LegacyChecksTest {
         check(reservations.findLab("L1").getSeatCount() == 10,
                 "the legacy lab has ten seats");
         check(reservations.getReservedSeatCount("L1") == 1, "the legacy booking is loaded");
-        check(accounts.authenticate("stu1", password("pass123")) != null,
+        check(accounts.authenticate("stu1", password("pass1234")) != null,
                 "the legacy password still works");
     }
 
@@ -361,7 +361,7 @@ public class LegacyChecksTest {
     @Test
     void testCorruptStatusRejected() throws Exception {
         Path file = newDataFile();
-        String studentHash = PasswordHasher.hash(password("pass123"));
+        String studentHash = PasswordHasher.hash(password("pass1234"));
         Files.write(file, List.of(
                 "VERSION\t3",
                 "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
@@ -372,7 +372,7 @@ public class LegacyChecksTest {
     @Test
     void testDuplicateAccountRejected() throws Exception {
         Path file = newDataFile();
-        String studentHash = PasswordHasher.hash(password("pass123"));
+        String studentHash = PasswordHasher.hash(password("pass1234"));
         String record = "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
                 + studentHash + "\tACTIVE";
         Files.write(file, List.of("VERSION\t3", record, record), StandardCharsets.UTF_8);
@@ -382,7 +382,7 @@ public class LegacyChecksTest {
     @Test
     void testUnknownBookingOwnerRejected() throws Exception {
         Path file = newDataFile();
-        String studentHash = PasswordHasher.hash(password("pass123"));
+        String studentHash = PasswordHasher.hash(password("pass1234"));
         Files.write(file, List.of(
                 "VERSION\t3",
                 "USER\tSTUDENT\t" + encode("stu1") + "\t" + encode("Student One") + "\t"
@@ -446,9 +446,9 @@ public class LegacyChecksTest {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
         accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
-        accounts.registerStudent("stu2", "Student Two", password("pass456"));
-        accounts.registerStudent("stu3", "Student Three", password("pass789"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
+        accounts.registerStudent("stu2", "Student Two", password("pass4567"));
+        accounts.registerStudent("stu3", "Student Three", password("pass7890"));
         reservations.addLab("Main Lab", 10);
         reservations.addLab("Second Lab", 4);
         reservations.reserveSeat("L1", 1, "stu1");
@@ -487,7 +487,7 @@ public class LegacyChecksTest {
     void testUsageReportText() throws Exception {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
         reservations.addLab("Main Lab", 10);
         reservations.reserveSeat("L1", 1, "stu1");
 
@@ -512,7 +512,7 @@ public class LegacyChecksTest {
     void testSeatMap() throws Exception {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
         reservations.addLab("Small Lab", 3);
         reservations.reserveSeat("L1", 2, "stu1");
 
@@ -649,7 +649,7 @@ public class LegacyChecksTest {
     void testAddSeatsToLab() throws Exception {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
         reservations.addLab("Main Lab", 10);
         reservations.reserveSeat("L1", 2, "stu1");
 
@@ -676,7 +676,7 @@ public class LegacyChecksTest {
     void testRemoveSeatsFromLab() throws Exception {
         AccountService accounts = new AccountService();
         ReservationService reservations = new ReservationService();
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
         reservations.addLab("Main Lab", 10);
         reservations.reserveSeat("L1", 9, "stu1");
 
@@ -717,8 +717,8 @@ public class LegacyChecksTest {
     void testSearchStudents() {
         AccountService accounts = new AccountService();
         accounts.createAdmin("admin1", "Lab Admin", password("admin123"));
-        accounts.registerStudent("stu1", "Abdi Bekele", password("pass123"));
-        accounts.registerStudent("stu2", "Sara Tesfaye", password("pass456"));
+        accounts.registerStudent("stu1", "Abdi Bekele", password("pass1234"));
+        accounts.registerStudent("stu2", "Sara Tesfaye", password("pass4567"));
         accounts.deactivateStudent("stu2");
 
         check(accounts.searchStudents("stu").size() == 2, "the ID prefix finds both students");
@@ -783,15 +783,15 @@ public class LegacyChecksTest {
                 "a password without digits");
         expectInvalid(() -> accounts.registerStudent("stu1", "Student One", password("123456")),
                 "a password without letters");
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
 
         expectInvalid(() -> accounts.resetPassword("stu1", password("98765432")),
                 "a reset password without letters");
-        expectInvalid(() -> accounts.changePassword("stu1", password("pass123"),
+        expectInvalid(() -> accounts.changePassword("stu1", password("pass1234"),
                 password("newpass")), "a new password without digits");
 
-        accounts.changePassword("stu1", password("pass123"), password("next123"));
-        check(accounts.authenticate("stu1", password("next123")) != null,
+        accounts.changePassword("stu1", password("pass1234"), password("next1234"));
+        check(accounts.authenticate("stu1", password("next1234")) != null,
                 "a password with letters and digits is accepted");
     }
 
@@ -800,10 +800,10 @@ public class LegacyChecksTest {
         AccountService accounts = new AccountService();
 
         expectInvalid(() -> accounts.registerStudent("S".repeat(33), "Student One",
-                password("pass123")), "an ID that is too long");
+                password("pass1234")), "an ID that is too long");
         expectInvalid(() -> accounts.registerStudent("stu1", "N".repeat(61),
-                password("pass123")), "a name that is too long");
-        accounts.registerStudent("stu1", "Student One", password("pass123"));
+                password("pass1234")), "a name that is too long");
+        accounts.registerStudent("stu1", "Student One", password("pass1234"));
         check(accounts.findById("stu1") != null, "normal-length accounts still work");
 
         ReservationService reservations = new ReservationService();
@@ -813,7 +813,7 @@ public class LegacyChecksTest {
         check(reservations.getLabs().size() == 1, "a sixty-character lab name is accepted");
 
         Path file = newDataFile();
-        String studentHash = PasswordHasher.hash(password("pass123"));
+        String studentHash = PasswordHasher.hash(password("pass1234"));
         Files.write(file, List.of(
                 "VERSION\t4",
                 "USER\tSTUDENT\t" + encode("S".repeat(33)) + "\t" + encode("Student One")

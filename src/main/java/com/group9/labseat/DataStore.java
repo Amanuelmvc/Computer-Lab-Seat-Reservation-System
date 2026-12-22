@@ -12,7 +12,7 @@ import java.util.Base64;
 import java.util.List;
 
 public class DataStore {
-    private static final int CURRENT_VERSION = 4;
+    private static final int CURRENT_VERSION = 5;
     private final Path file;
 
     public DataStore(Path file) {
@@ -42,9 +42,12 @@ public class DataStore {
         List<String> lines = new ArrayList<>();
         lines.add("VERSION\t" + CURRENT_VERSION);
         for (User user : accounts.getUsers()) {
+            List<String> codeHashes = user.getRecoveryCodeHashes();
             lines.add("USER\t" + user.getRole() + "\t" + encode(user.getId()) + "\t"
                     + encode(user.getName()) + "\t" + user.getCredentialHash() + "\t"
-                    + (user.isActive() ? "ACTIVE" : "INACTIVE"));
+                    + (user.isActive() ? "ACTIVE" : "INACTIVE") + "\t"
+                    + (user.isMustChangePassword() ? "MUSTCHANGE" : "OK") + "\t"
+                    + (codeHashes.isEmpty() ? "-" : String.join(",", codeHashes)));
         }
         for (Lab lab : reservations.getLabs()) {
             lines.add("LAB\t" + lab.getId() + "\t" + encode(lab.getName()) + "\t"
@@ -77,7 +80,8 @@ public class DataStore {
     }
 
     private int readVersion(String value, int lineNumber) throws IOException {
-        if (!"2".equals(value) && !"3".equals(value) && !"4".equals(value)) {
+        if (!"2".equals(value) && !"3".equals(value) && !"4".equals(value)
+                && !"5".equals(value)) {
             throw invalidData(lineNumber);
         }
         return Integer.parseInt(value);
@@ -94,8 +98,15 @@ public class DataStore {
             String[] fields = line.split("\t", -1);
             try {
                 if ("USER".equals(fields[0]) && fields.length == userFieldCount(version)) {
-                    accounts.loadUser(fields[1], decode(fields[2]), decode(fields[3]), fields[4],
-                            version < 3 || readActive(fields[5]));
+                    boolean active = version < 3 || readActive(fields[5]);
+                    if (version >= 5) {
+                        accounts.loadUser(fields[1], decode(fields[2]), decode(fields[3]),
+                                fields[4], active, "MUSTCHANGE".equals(fields[6]),
+                                readRecoveryHashes(fields[7]));
+                    } else {
+                        accounts.loadUser(fields[1], decode(fields[2]), decode(fields[3]),
+                                fields[4], active);
+                    }
                 } else if (fields.length == 4 && "LAB".equals(fields[0])) {
                     reservations.loadLab(fields[1], decode(fields[2]),
                             Integer.parseInt(fields[3]));
@@ -119,7 +130,14 @@ public class DataStore {
     }
 
     private int userFieldCount(int version) {
-        return version < 3 ? 5 : 6;
+        return version < 3 ? 5 : version < 5 ? 6 : 8;
+    }
+
+    private List<String> readRecoveryHashes(String field) {
+        if (field == null || field.isEmpty() || "-".equals(field)) {
+            return List.of();
+        }
+        return List.of(field.split(",", -1));
     }
 
     private int bookingFieldCount(int version) {

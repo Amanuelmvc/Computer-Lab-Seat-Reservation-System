@@ -318,7 +318,7 @@ class AdminPanel extends JPanel {
         form.add(id);
         form.add(new JLabel("Student name:"));
         form.add(name);
-        form.add(new JLabel("Password (at least 6 characters, letters and digits):"));
+        form.add(new JLabel("Password (at least 8 characters, letters and digits):"));
         form.add(password);
         int choice = JOptionPane.showConfirmDialog(shell, form, "Register a student",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
@@ -384,7 +384,7 @@ class AdminPanel extends JPanel {
         }
         JPasswordField password = new JPasswordField(14);
         int choice = JOptionPane.showConfirmDialog(shell, password,
-                "New password for " + id + " (at least 6 characters, letters and digits):",
+                "New password for " + id + " (at least 8 characters, letters and digits):",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (choice != JOptionPane.OK_OPTION) {
             return;
