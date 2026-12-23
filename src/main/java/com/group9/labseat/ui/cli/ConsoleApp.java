@@ -231,8 +231,8 @@ public class ConsoleApp {
         int seatNumber = readInteger("Seat number (1-" + lab.getSeatCount()
                 + ", or 0 for the first free seat): ");
         LocalDate date = readDate("Date (YYYY-MM-DD): ");
-        LocalTime start = readTime("Start (HH:MM): ");
-        LocalTime end = readTime("End (HH:MM): ");
+        LocalTime start = readTime("Start (e.g. 7:30 PM): ");
+        LocalTime end = readTime("End (e.g. 10:00 PM): ");
         try {
             if (seatNumber == 0) {
                 seatNumber = reservations.findFirstFreeSeatForWindow(lab.getId(),
@@ -304,20 +304,20 @@ public class ConsoleApp {
             switch (choice) {
                 case "1" -> {
                     LocalDate date = readDate("New date (YYYY-MM-DD): ");
-                    LocalTime start = readTime("New start (HH:MM): ");
-                    LocalTime end = readTime("New end (HH:MM): ");
+                    LocalTime start = readTime("New start (e.g. 7:30 PM): ");
+                    LocalTime end = readTime("New end (e.g. 9:00 PM): ");
                     reservations.rescheduleBooking(booking.getId(), student.getId(),
                             date.atTime(start), date.atTime(end));
                 }
                 case "2" -> {
                     LocalDate date = readDate("New end date (YYYY-MM-DD): ");
-                    LocalTime end = readTime("New end (HH:MM): ");
+                    LocalTime end = readTime("New end (e.g. 9:00 PM): ");
                     reservations.extendBooking(booking.getId(), student.getId(),
                             date.atTime(end));
                 }
                 case "3" -> {
                     LocalDate date = readDate("New end date (YYYY-MM-DD): ");
-                    LocalTime end = readTime("New end (HH:MM): ");
+                    LocalTime end = readTime("New end (e.g. 9:00 PM): ");
                     reservations.shortenBooking(booking.getId(), student.getId(),
                             date.atTime(end));
                 }
@@ -385,8 +385,8 @@ public class ConsoleApp {
             return;
         }
         LocalDate date = readDate("Date (YYYY-MM-DD): ");
-        LocalTime start = readTime("Start (HH:MM): ");
-        LocalTime end = readTime("End (HH:MM): ");
+        LocalTime start = readTime("Start (e.g. 7:30 PM): ");
+        LocalTime end = readTime("End (e.g. 10:00 PM): ");
         reservations.joinWaitlist(lab.getId(), student.getId(), date.atTime(start),
                 date.atTime(end));
         System.out.println("You are on the waitlist for that window.");
@@ -430,21 +430,7 @@ public class ConsoleApp {
     }
 
     private String describeBooking(Booking booking) {
-        Lab lab = reservations.findLab(booking.getLabId());
-        String zone = lab == null ? ZoneId.systemDefault().getId() : lab.getZoneId();
-        String labName = lab == null ? booking.getLabId() : lab.getName();
-        LocalDateTime start = LocalDateTime.ofInstant(
-                java.time.Instant.ofEpochMilli(booking.getStartMs()), ZoneId.of(zone));
-        String window;
-        if (booking.getEndMs() == null) {
-            window = "from " + start + " until cancelled";
-        } else {
-            window = "from " + start + " to " + LocalDateTime.ofInstant(
-                    java.time.Instant.ofEpochMilli(booking.getEndMs()), ZoneId.of(zone));
-        }
-        return "seat " + booking.getSeatNumber() + " in " + labName + " (" + booking.getLabId()
-                + "), " + window + " [" + booking.getState() + ", booking " + booking.getId()
-                + "]";
+        return reservations.describeBooking(booking);
     }
 
     private LocalDate readDate(String prompt) throws IOException {
@@ -462,9 +448,9 @@ public class ConsoleApp {
         while (true) {
             String value = readLine(prompt);
             try {
-                return LocalTime.parse(value);
-            } catch (DateTimeParseException exception) {
-                System.out.println("Use the HH:MM format.");
+                return LocalTime.ofSecondOfDay(TimeFormat.parse(value) * 60L);
+            } catch (IllegalArgumentException exception) {
+                System.out.println(exception.getMessage());
             }
         }
     }
@@ -592,9 +578,9 @@ public class ConsoleApp {
         }
         String reason = readLine("Reason: ");
         LocalDate startDate = readDate("Closure start date (YYYY-MM-DD): ");
-        LocalTime startTime = readTime("Start (HH:MM): ");
+        LocalTime startTime = readTime("Start (e.g. 7:30 PM): ");
         LocalDate endDate = readDate("Closure end date (YYYY-MM-DD): ");
-        LocalTime endTime = readTime("End (HH:MM): ");
+        LocalTime endTime = readTime("End (e.g. 10:00 PM): ");
         ZoneId zone = ZoneId.of(lab.getZoneId());
         reservations.addClosure(lab.getId(), reason,
                 startDate.atTime(startTime).atZone(zone).toInstant(),

@@ -109,7 +109,7 @@ public final class ReportService {
             if (hourCounts[hour] == 0) {
                 break;
             }
-            text.append(String.format("%02d:00", hour)).append(" - ")
+            text.append(TimeFormat.label(hour * 60)).append(" - ")
                     .append(hourCounts[hour]).append(" booking(s)\n");
         }
         if (bookings.isEmpty()) {

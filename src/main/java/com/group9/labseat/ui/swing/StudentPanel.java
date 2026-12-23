@@ -86,12 +86,12 @@ class StudentPanel extends JPanel {
         slotRow.add(new JLabel("To:"));
         slotRow.add(endBox);
         for (int minute = 6 * 60; minute <= 22 * 60; minute += 30) {
-            String value = String.format("%02d:%02d", minute / 60, minute % 60);
-            startBox.addItem(value);
-            endBox.addItem(value);
+            String slot = TimeFormat.label(minute);
+            startBox.addItem(slot);
+            endBox.addItem(slot);
         }
-        startBox.setSelectedItem("09:00");
-        endBox.setSelectedItem("10:00");
+        startBox.setSelectedItem("9:00 AM");
+        endBox.setSelectedItem("10:00 AM");
         left.add(slotRow);
 
         JPanel seatButtons = new JPanel(new GridLayout(0, 1, 4, 4));
@@ -173,6 +173,12 @@ class StudentPanel extends JPanel {
                 : "Seat " + seat.getNumber() + " (free) is selected.");
     }
 
+    /** Reads the selected dropdown label (for example "9:30 AM") as a clock time. */
+    private static LocalTime timeFrom(JComboBox<String> box) {
+        return LocalTime.ofSecondOfDay(
+                TimeFormat.parse((String) box.getSelectedItem()) * 60L);
+    }
+
     private boolean readWindow() {
         try {
             LocalDate.parse(dateField.getText().trim());
@@ -194,12 +200,13 @@ class StudentPanel extends JPanel {
         }
         try {
             LocalDate date = LocalDate.parse(dateField.getText().trim());
-            LocalTime start = LocalTime.parse((String) startBox.getSelectedItem());
-            LocalTime end = LocalTime.parse((String) endBox.getSelectedItem());
+            LocalTime start = timeFrom(startBox);
+            LocalTime end = timeFrom(endBox);
             if (askConfirm) {
                 int choice = JOptionPane.showConfirmDialog(this,
                         "Book seat " + seatNumber + " in " + lab.getName() + " on " + date
-                                + " " + start + "-" + end + "?",
+                                + " " + startBox.getSelectedItem() + " - "
+                                + endBox.getSelectedItem() + "?",
                         "Confirm booking", JOptionPane.OK_CANCEL_OPTION,
                         JOptionPane.QUESTION_MESSAGE);
                 if (choice != JOptionPane.OK_OPTION) {
@@ -238,8 +245,8 @@ class StudentPanel extends JPanel {
         }
         try {
             LocalDate date = LocalDate.parse(dateField.getText().trim());
-            LocalTime start = LocalTime.parse((String) startBox.getSelectedItem());
-            LocalTime end = LocalTime.parse((String) endBox.getSelectedItem());
+            LocalTime start = timeFrom(startBox);
+            LocalTime end = timeFrom(endBox);
             int suggested = reservations.findFirstFreeSeatForWindow(lab.getId(),
                     date.atTime(start), date.atTime(end));
             if (suggested == 0) {
@@ -247,8 +254,8 @@ class StudentPanel extends JPanel {
                 return;
             }
             bookSeat(suggested, true);
-        } catch (DateTimeParseException exception) {
-            shell.flashError("Use the HH:MM format for the times.");
+        } catch (IllegalArgumentException exception) {
+            shell.flashError(exception.getMessage());
         }
     }
 
@@ -346,14 +353,14 @@ class StudentPanel extends JPanel {
             return;
         }
         JTextField newDate = new JTextField(dateField.getText(), 10);
-        JTextField newStart = new JTextField((String) startBox.getSelectedItem(), 6);
-        JTextField newEnd = new JTextField((String) endBox.getSelectedItem(), 6);
+        JTextField newStart = new JTextField((String) startBox.getSelectedItem(), 8);
+        JTextField newEnd = new JTextField((String) endBox.getSelectedItem(), 8);
         JPanel form = new JPanel(new GridLayout(0, 2, 6, 4));
         form.add(new JLabel("New date (YYYY-MM-DD):"));
         form.add(newDate);
-        form.add(new JLabel("New start (HH:MM):"));
+        form.add(new JLabel("New start (e.g. 7:30 PM):"));
         form.add(newStart);
-        form.add(new JLabel("New end (HH:MM):"));
+        form.add(new JLabel("New end (e.g. 9:00 PM):"));
         form.add(newEnd);
         form.add(new JLabel("(end before start = shorten)"));
         form.add(new JLabel(" "));
@@ -364,8 +371,10 @@ class StudentPanel extends JPanel {
         }
         try {
             LocalDate date = LocalDate.parse(newDate.getText().trim());
-            LocalTime start = LocalTime.parse(newStart.getText().trim());
-            LocalTime end = LocalTime.parse(newEnd.getText().trim());
+            LocalTime start = LocalTime.ofSecondOfDay(
+                    TimeFormat.parse(newStart.getText().trim()) * 60L);
+            LocalTime end = LocalTime.ofSecondOfDay(
+                    TimeFormat.parse(newEnd.getText().trim()) * 60L);
             if (date.atTime(start).equals(bookingStartLocal(booking))
                     && date.atTime(end).equals(bookingEndLocal(booking))) {
                 shell.flashError("That is already the booked time - pick another.");
@@ -381,7 +390,7 @@ class StudentPanel extends JPanel {
             refresh();
             shell.flash("Booking updated.");
         } catch (DateTimeParseException exception) {
-            shell.flashError("Use the YYYY-MM-DD and HH:MM formats.");
+            shell.flashError("Use the YYYY-MM-DD format for the date.");
         } catch (IllegalArgumentException | com.group9.labseat.repo.OverlapConflictException
                 exception) {
             shell.flashError(exception.getMessage());

@@ -326,7 +326,17 @@ public class ReservationService {
             String reservedAt) {
         public String describe() {
             return labName + " (" + labId + "), seat " + seatNumber
-                    + (reservedAt == null ? "" : ", reserved " + reservedAt.replace('T', ' '));
+                    + (reservedAt == null ? "" : ", reserved " + friendlyRecorded(reservedAt));
+        }
+
+        /** "2026-03-02T09:00" becomes "2026-03-02 9:00 AM"; odd input stays as-is. */
+        private static String friendlyRecorded(String recordedAt) {
+            try {
+                return TimeFormat.friendlyDateTime(
+                        java.time.LocalDateTime.parse(recordedAt));
+            } catch (RuntimeException exception) {
+                return recordedAt.replace('T', ' ');
+            }
         }
     }
 
@@ -1301,16 +1311,23 @@ public class ReservationService {
     /** Human-readable one-line description of a booking in the lab's local time. */
     public synchronized String describeBooking(Booking booking) {
         Lab lab = findLab(booking.getLabId());
-        String zone = lab == null ? ZoneId.systemDefault().getId() : lab.getZoneId();
+        ZoneId zone = ZoneId.of(lab == null ? ZoneId.systemDefault().getId()
+                : lab.getZoneId());
         String labName = lab == null ? booking.getLabId() : lab.getName();
         LocalDateTime start = LocalDateTime.ofInstant(
-                Instant.ofEpochMilli(booking.getStartMs()), ZoneId.of(zone)).withNano(0);
+                Instant.ofEpochMilli(booking.getStartMs()), zone).withNano(0);
         String window;
         if (booking.getEndMs() == null) {
-            window = "from " + start + " until cancelled";
+            window = "from " + TimeFormat.friendlyDateTime(start) + " until cancelled";
         } else {
-            window = "from " + start + " to " + LocalDateTime.ofInstant(
-                    Instant.ofEpochMilli(booking.getEndMs()), ZoneId.of(zone)).withNano(0);
+            LocalDateTime end = LocalDateTime.ofInstant(
+                    Instant.ofEpochMilli(booking.getEndMs()), zone).withNano(0);
+            window = start.toLocalDate().equals(end.toLocalDate())
+                    ? "from " + start.toLocalDate() + " " + TimeFormat.range(
+                            start.getHour() * 60 + start.getMinute(),
+                            end.getHour() * 60 + end.getMinute())
+                    : "from " + TimeFormat.friendlyDateTime(start) + " to "
+                            + TimeFormat.friendlyDateTime(end);
         }
         return "seat " + booking.getSeatNumber() + " in " + labName + " (" + booking.getLabId()
                 + "), " + window + " [" + booking.getState() + ", booking " + booking.getId()

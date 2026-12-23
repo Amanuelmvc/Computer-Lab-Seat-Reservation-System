@@ -284,16 +284,16 @@ class AdminPanel extends JPanel {
             "SATURDAY", "SUNDAY"};
         JComboBox<String> dayBox = new JComboBox<>(days);
         JTextField reason = new JTextField("Class session", 18);
-        JTextField from = new JTextField("480", 6);
-        JTextField to = new JTextField("600", 6);
+        JTextField from = new JTextField("8:00 AM", 8);
+        JTextField to = new JTextField("10:00 AM", 8);
         JPanel form = new JPanel(new GridLayout(0, 2, 6, 4));
         form.add(new JLabel("Lab:"));
         form.add(new JLabel(lab.getId() + " - " + lab.getName()));
         form.add(new JLabel("Weekday:"));
         form.add(dayBox);
-        form.add(new JLabel("Start minute of day:"));
+        form.add(new JLabel("Start time (e.g. 8:00 AM):"));
         form.add(from);
-        form.add(new JLabel("End minute of day:"));
+        form.add(new JLabel("End time (e.g. 10:00 AM):"));
         form.add(to);
         form.add(new JLabel("Reason:"));
         form.add(reason);
@@ -305,8 +305,8 @@ class AdminPanel extends JPanel {
         try {
             reservations.addRecurringBlock(lab.getId(), reason.getText().trim(),
                     java.time.DayOfWeek.valueOf((String) dayBox.getSelectedItem()),
-                    Integer.parseInt(from.getText().trim()),
-                    Integer.parseInt(to.getText().trim()));
+                    TimeFormat.parse(from.getText().trim()),
+                    TimeFormat.parse(to.getText().trim()));
             shell.persist();
             refresh();
             shell.flash("Weekly block saved for " + lab.getId() + ".");
