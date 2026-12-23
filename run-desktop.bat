@@ -11,7 +11,14 @@ if errorlevel 1 (
 echo Compiling the program ^(first run takes a few seconds^)...
 if exist build\classes rmdir /s /q build\classes
 mkdir build\classes
-dir /s /b src\main\java\*.java > build\sources.txt
+rem Write every source path quoted, with forward slashes, so paths that
+rem contain spaces (for example "C:\...\Lab seat\...") still compile.
+setlocal EnableDelayedExpansion
+(for /r "src\main\java" %%f in (*.java) do (
+    set "p=%%f"
+    echo "!p:\=/!"
+)) > build\sources.txt
+endlocal
 javac -d build\classes @build\sources.txt
 if errorlevel 1 (
   echo Compilation failed. Read the messages above.
