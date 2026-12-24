@@ -894,6 +894,8 @@ public class ReservationService {
         Instant end = Instant.ofEpochMilli(entry.endMs());
         validateWindow(lab, start, end, false);
         requireUpcomingCapacity(studentId);
+        requireHoursPerDay(studentId, lab, start,
+                Duration.between(start, end).toMinutes());
         Booking booking = createSlotBooking(lab, seat, studentId, start, end);
         updateWaitlistEntry(new WaitlistRecord(entry.id(), entry.labId(), entry.studentId(),
                 entry.startMs(), entry.endMs(), entry.joinedMs(), WaitlistRecord.CLAIMED,
