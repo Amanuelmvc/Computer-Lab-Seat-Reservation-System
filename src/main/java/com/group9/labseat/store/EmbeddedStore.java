@@ -474,19 +474,33 @@ public final class EmbeddedStore implements AccountRepository, LabRepository, Bo
         }
     }
 
+    /**
+     * Mirrors the service rule: a hold that runs until cancelled covers every
+     * later moment, so it never mixes with timed bookings of the same student,
+     * while several holds together stay allowed.
+     */
     private void checkStudentOverlap(BookingRecord candidate, long ignoreId) {
-        if (!ACTIVE_STATES.contains(candidate.state()) || candidate.endMs() == null) {
+        if (!ACTIVE_STATES.contains(candidate.state())) {
             return;
         }
+        boolean candidateIsHold = candidate.endMs() == null;
+        long candidateEnd = candidateIsHold ? OPEN_ENDED : candidate.endMs();
         for (BookingRecord existing : bookings) {
-            if (existing.id() == ignoreId || !ACTIVE_STATES.contains(existing.state())
-                    || existing.endMs() == null) {
+            if (existing.id() == ignoreId || !ACTIVE_STATES.contains(existing.state())) {
                 continue;
             }
-            if (existing.studentId().equalsIgnoreCase(candidate.studentId())
-                    && existing.startMs() < candidate.endMs()
-                    && candidate.startMs() < existing.endMs()) {
-                throw new OverlapConflictException("You already have a booking for that time.");
+            if (!existing.studentId().equalsIgnoreCase(candidate.studentId())) {
+                continue;
+            }
+            if (candidateIsHold && existing.endMs() == null) {
+                continue;
+            }
+            long existingEnd = existing.endMs() == null ? OPEN_ENDED : existing.endMs();
+            if (existing.startMs() < candidateEnd && candidate.startMs() < existingEnd) {
+                throw new OverlapConflictException(candidateIsHold
+                        ? "You already have a timed booking - cancel it before holding"
+                                + " a seat until cancelled."
+                        : "You already have a booking for that time.");
             }
         }
     }

@@ -119,7 +119,10 @@ class EmbeddedStoreTest {
             assertThrows(OverlapConflictException.class,
                     () -> store.insert(walkIn("L1", 1, "stuB", "2026-02-01T09:00:00Z")),
                     "a second walk-in on the same seat must be refused");
-            store.insert(slot("L2", 1, "stuA", "2026-02-01T14:00:00Z", 60));
+            assertThrows(OverlapConflictException.class,
+                    () -> store.insert(slot("L2", 1, "stuA", "2026-02-01T14:00:00Z", 60)),
+                    "a timed slot is refused while the student holds a walk-in");
+            store.insert(slot("L2", 1, "stuB", "2026-02-01T14:00:00Z", 60));
             assertEquals(3, store.findAllBookings().size());
         }
     }
