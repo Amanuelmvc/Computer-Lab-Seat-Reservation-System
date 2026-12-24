@@ -54,7 +54,7 @@ These launchers need only a JDK — no downloads of any kind. Tests are built an
 
 ### Students
 - Register, sign in, and change their own password (policy: 8–128 characters, letters and digits)
-- Book a seat for a date, start time and end time, or a walk-in "book now" slot; pick a seat from the map or ask for the first free seat in the window. Times are shown and chosen as friendly AM/PM values (9:00 AM, 2:30 PM) everywhere in the desktop and terminal apps; typing 24-hour times (19:30) also works in the terminal and reschedule dialogs
+- Book a seat for a day of the week, a start time and an end time, or a walk-in "book now" slot; pick a seat from the map or ask for the first free seat in the window. Days are chosen Monday-to-Sunday: the desktop app shows a day dropdown with the exact date it stands for (e.g. Monday = 2026-03-02), and the terminal accepts either a weekday name or a YYYY-MM-DD date. A picked day always books the next occurrence of that weekday, today included. Times are shown and chosen as friendly AM/PM values (9:00 AM, 2:30 PM) everywhere in the desktop and terminal apps; typing 24-hour times (19:30) also works in the terminal and reschedule dialogs
 - See live seat status — with privacy: students see *Reserved / Available / Maintenance*, never other students' names or IDs
 - Check in during the grace period, hold a seat once as "running late", check out early to free the remaining time
 - Reschedule atomically, extend only into a free following slot, shorten, or cancel — early and late cancellations are recorded differently
