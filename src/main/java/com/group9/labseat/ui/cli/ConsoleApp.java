@@ -400,7 +400,10 @@ public class ConsoleApp {
         LocalTime end = readTime("End (e.g. 10:00 PM): ");
         reservations.joinWaitlist(lab.getId(), student.getId(), date.atTime(start),
                 date.atTime(end));
-        System.out.println("You are on the waitlist for that window.");
+        System.out.println("You are on the waitlist for " + lab.getName() + " ("
+                + lab.getId() + "), " + TimeFormat.friendlyDate(date) + ", "
+                + TimeFormat.range(start.getHour() * 60 + start.getMinute(),
+                        end.getHour() * 60 + end.getMinute()) + ".");
     }
 
     /** Shows the student's open offers and books the picked window on a free seat. */
