@@ -6,6 +6,7 @@ import com.group9.labseat.repo.AccountRepository;
 import com.group9.labseat.repo.AuditRecord;
 import com.group9.labseat.repo.NotificationRecord;
 import com.group9.labseat.repo.OverlapConflictException;
+import com.group9.labseat.repo.WaitlistRecord;
 
 import java.io.EOFException;
 import java.io.IOException;
@@ -200,9 +201,10 @@ public class ConsoleApp {
             System.out.println("7. Cancel a booking");
             System.out.println("8. Check in / check out");
             System.out.println("9. Join the waitlist");
-            System.out.println("10. My notifications");
-            System.out.println("11. Change password");
-            System.out.println("12. Log out");
+            System.out.println("10. Claim a waitlist offer");
+            System.out.println("11. My notifications");
+            System.out.println("12. Change password");
+            System.out.println("13. Log out");
             String choice = readLine("Choose an option: ");
             switch (choice) {
                 case "1" -> showLabs();
@@ -214,10 +216,11 @@ public class ConsoleApp {
                 case "7" -> cancelBookingFlow(student);
                 case "8" -> checkInOutFlow(student);
                 case "9" -> waitlistFlow(student);
-                case "10" -> myNotifications(student);
-                case "11" -> changePassword(student);
-                case "12" -> loggedIn = false;
-                default -> System.out.println("Please choose a number from 1 to 12.");
+                case "10" -> claimWaitlistFlow(student);
+                case "11" -> myNotifications(student);
+                case "12" -> changePassword(student);
+                case "13" -> loggedIn = false;
+                default -> System.out.println("Please choose a number from 1 to 13.");
             }
         }
     }
@@ -398,6 +401,43 @@ public class ConsoleApp {
         reservations.joinWaitlist(lab.getId(), student.getId(), date.atTime(start),
                 date.atTime(end));
         System.out.println("You are on the waitlist for that window.");
+    }
+
+    /** Shows the student's open offers and books the picked window on a free seat. */
+    private void claimWaitlistFlow(Student student) throws IOException {
+        List<WaitlistRecord> offers = reservations.openOffersFor(student.getId());
+        if (offers.isEmpty()) {
+            System.out.println("You have no open offer. You will be notified when"
+                    + " a seat frees up for a window you joined.");
+            return;
+        }
+        for (int index = 0; index < offers.size(); index++) {
+            System.out.println((index + 1) + ". "
+                    + reservations.describeWaitlistOffer(offers.get(index)));
+        }
+        String value = readLine("Offer number to claim (Enter to leave it open): ");
+        if (value.isEmpty()) {
+            return;
+        }
+        int choice;
+        try {
+            choice = Integer.parseInt(value.trim());
+        } catch (NumberFormatException exception) {
+            System.out.println("Please enter a number.");
+            return;
+        }
+        if (choice < 1 || choice > offers.size()) {
+            System.out.println("No such offer.");
+            return;
+        }
+        try {
+            String confirmation = reservations.claimWaitlistOffer(
+                    offers.get(choice - 1).id(), student.getId(), 0);
+            saveData();
+            System.out.println(confirmation);
+        } catch (RuntimeException conflict) {
+            System.out.println(conflict.getMessage());
+        }
     }
 
     private void myNotifications(Student student) {

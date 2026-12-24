@@ -990,6 +990,36 @@ public class ReservationService {
         return Collections.unmodifiableList(waitlist);
     }
 
+    /** The open, unexpired offers a student can still claim, in join order. */
+    public synchronized List<WaitlistRecord> openOffersFor(String studentId) {
+        List<WaitlistRecord> offers = new ArrayList<>();
+        long now = clock.instant().toEpochMilli();
+        for (WaitlistRecord entry : waitlist) {
+            if (WaitlistRecord.OFFERED.equals(entry.status())
+                    && entry.studentId().equalsIgnoreCase(studentId)
+                    && entry.offerUntilMs() != null && now <= entry.offerUntilMs()) {
+                offers.add(entry);
+            }
+        }
+        return offers;
+    }
+
+    /** Friendly one-line text for an open offer, ending with the minutes left. */
+    public synchronized String describeWaitlistOffer(WaitlistRecord offer) {
+        Lab lab = findLab(offer.labId());
+        ZoneId zone = ZoneId.of(lab == null ? ZoneId.systemDefault().getId()
+                : lab.getZoneId());
+        String labName = lab == null ? offer.labId() : lab.getName();
+        LocalDateTime start = LocalDateTime.ofInstant(
+                Instant.ofEpochMilli(offer.startMs()), zone).withNano(0);
+        LocalDateTime end = LocalDateTime.ofInstant(
+                Instant.ofEpochMilli(offer.endMs()), zone).withNano(0);
+        long minutesLeft = Math.max(0L,
+                (offer.offerUntilMs() - clock.instant().toEpochMilli()) / 60_000L);
+        return labName + ", " + TimeFormat.friendlyDateTime(start) + " to "
+                + TimeFormat.friendlyDateTime(end) + " (" + minutesLeft + " minutes left)";
+    }
+
     // -------------------------------------------------- blocks and closures
 
     /** Weekly recurring block (class, exam, workshop) on one weekday. */
