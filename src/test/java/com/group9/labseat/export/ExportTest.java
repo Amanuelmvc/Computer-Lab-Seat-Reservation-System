@@ -67,6 +67,8 @@ class ExportTest {
         assertTrue(ics.contains("DTSTART:20260302T060000Z"), ics);
         assertTrue(ics.contains("DTEND:20260302T070000Z"), ics);
         assertTrue(ics.contains("SUMMARY:Lab seat 3 - Main Lab"));
+        assertTrue(ics.contains("DESCRIPTION:") && ics.contains(", Monday"),
+                "the calendar description names the weekday");
         assertTrue(ics.endsWith("END:VCALENDAR\r\n"));
     }
 

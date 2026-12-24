@@ -28,9 +28,13 @@ public final class IcsExporter {
                 : java.time.Instant.ofEpochMilli(booking.getEndMs())
                         .atZone(zone).withZoneSameInstant(ZoneId.of("UTC"));
         String labName = lab == null ? booking.getLabId() : lab.getName();
+        java.time.ZonedDateTime startLocal = java.time.Instant.ofEpochMilli(
+                booking.getStartMs()).atZone(zone);
+        String weekday = startLocal.getDayOfWeek().getDisplayName(
+                java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH);
         String description = "Computer lab seat " + booking.getSeatNumber()
                 + " in " + labName + " (" + booking.getLabId() + "), booking "
-                + booking.getId();
+                + booking.getId() + ", " + weekday;
         return "BEGIN:VCALENDAR\r\n"
                 + "VERSION:2.0\r\n"
                 + "PRODID:-//Group9//LabSeat//EN\r\n"
