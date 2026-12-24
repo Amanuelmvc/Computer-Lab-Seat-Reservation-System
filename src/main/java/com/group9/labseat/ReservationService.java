@@ -460,6 +460,7 @@ public class ReservationService {
             throw new IllegalArgumentException("That time is blocked on the schedule.");
         }
         requireUpcomingCapacity(studentId);
+        requireHoursPerDay(studentId, lab, start, minutes);
         return createSlotBooking(lab, seatNumber, studentId, start, end);
     }
 
