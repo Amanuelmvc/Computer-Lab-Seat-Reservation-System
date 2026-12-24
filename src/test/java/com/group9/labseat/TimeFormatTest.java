@@ -86,4 +86,14 @@ class TimeFormatTest {
         assertEquals("2026-03-02 2:30 PM",
                 TimeFormat.friendlyDateTime(java.time.LocalDateTime.parse("2026-03-02T14:30")));
     }
+
+    @Test
+    void friendlyDateSpeaksInWeekdaysAndMonths() {
+        assertEquals("Mon, Mar 2",
+                TimeFormat.friendlyDate(java.time.LocalDate.parse("2026-03-02")));
+        assertEquals("Sun, Mar 8",
+                TimeFormat.friendlyDate(java.time.LocalDate.parse("2026-03-08")));
+        assertEquals("Wed, Dec 30",
+                TimeFormat.friendlyDate(java.time.LocalDate.parse("2026-12-30")));
+    }
 }

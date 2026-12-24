@@ -28,6 +28,14 @@ public final class TimeFormat {
         return label(startMinute) + " - " + label(endMinute);
     }
 
+    /** A weekday with a short date, for example "Mon, Dec 29". */
+    public static String friendlyDate(java.time.LocalDate date) {
+        return date.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT,
+                java.util.Locale.ENGLISH) + ", "
+                + date.getMonth().getDisplayName(java.time.format.TextStyle.SHORT,
+                        java.util.Locale.ENGLISH) + " " + date.getDayOfMonth();
+    }
+
     /** A date plus a friendly time, for example "2026-12-24 2:00 PM". */
     public static String friendlyDateTime(java.time.LocalDateTime dateTime) {
         return dateTime.toLocalDate() + " "
