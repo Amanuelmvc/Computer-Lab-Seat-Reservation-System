@@ -290,7 +290,15 @@ class StudentPanel extends JPanel {
                     60);
             shell.persist();
             refresh();
-            shell.flash("Walk-in booked: seat " + seatNumber + " for 60 minutes.");
+            java.time.ZoneId zone = java.time.ZoneId.of(lab.getZoneId());
+            java.time.LocalDateTime walkStart = java.time.LocalDateTime.ofInstant(
+                    java.time.Instant.ofEpochMilli(booking.getStartMs()), zone);
+            java.time.LocalDateTime walkEnd = java.time.LocalDateTime.ofInstant(
+                    java.time.Instant.ofEpochMilli(booking.getEndMs()), zone);
+            shell.flash("Walk-in booked: seat " + seatNumber + ", "
+                    + TimeFormat.range(walkStart.getHour() * 60 + walkStart.getMinute(),
+                            walkEnd.getHour() * 60 + walkEnd.getMinute())
+                    + " (60 minutes).");
         } catch (IllegalArgumentException | com.group9.labseat.repo.OverlapConflictException
                 exception) {
             shell.flashError(exception.getMessage());
