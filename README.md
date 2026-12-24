@@ -54,7 +54,7 @@ These launchers need only a JDK — no downloads of any kind. Tests are built an
 
 ### Students
 - Register, sign in, and change their own password (policy: 8–128 characters, letters and digits)
-- Book a seat for a day of the week, a start time and an end time, or a walk-in "book now" slot; pick a seat from the map or ask for the first free seat in the window. Days are chosen Monday-to-Sunday: the desktop app shows a day dropdown with the exact date it stands for (e.g. Monday = 2026-03-02), and the terminal accepts either a weekday name or a YYYY-MM-DD date. A picked day always books the next occurrence of that weekday, today included. Times are shown and chosen as friendly AM/PM values (9:00 AM, 2:30 PM) everywhere in the desktop and terminal apps; typing 24-hour times (19:30) also works in the terminal and reschedule dialogs
+- Book a seat for a day of the week, a start time and an end time, or a walk-in "book now" slot; pick a seat from the map or ask for the first free seat in the window. Days are chosen Monday-to-Sunday: the desktop app shows a day dropdown with the exact date it stands for (e.g. Monday = Mon, Mar 2, marked "today" when it is), the reschedule dialog shows the same hint, and the terminal accepts either a weekday name or a YYYY-MM-DD date. A picked day always books the next occurrence of that weekday, today included. Times are shown and chosen as friendly AM/PM values (9:00 AM, 2:30 PM) everywhere in the desktop and terminal apps; typing 24-hour times (19:30) also works in the terminal and reschedule dialogs. Weekday names also appear in booking lists and receipts, the CSV export carries a weekday column, calendar (.ics) invitations name the weekday, and the schedule report breaks bookings down by weekday
 - See live seat status — with privacy: students see *Reserved / Available / Maintenance*, never other students' names or IDs
 - Check in during the grace period, hold a seat once as "running late", check out early to free the remaining time
 - Reschedule atomically, extend only into a free following slot, shorten, or cancel — early and late cancellations are recorded differently
@@ -91,7 +91,7 @@ A daemon thread runs a pass every 30 seconds: it marks no-shows after the check-
 mvn test
 ```
 
-The JUnit 5 suite covers the original 38 behaviour checks plus security (policy, versioned hashes, lockout, multi-admin, recovery codes), the embedded store (round trips, overlap rules, two-instance races, atomic import), concurrency races, the scheduling engine (slots, open hours, holidays, check-in, no-shows, strikes, waitlist, blocks, closures, maintenance) and the exports (CSV escaping, ICS, report empty states) — 89 checks in total.
+The JUnit 5 suite covers the original 38 behaviour checks plus security (policy, versioned hashes, lockout, multi-admin, recovery codes), the embedded store (round trips, overlap rules, two-instance races, atomic import), concurrency races, the scheduling engine (slots, open hours, holidays, check-in, no-shows, strikes, waitlist, blocks, closures, maintenance), the weekday day picker and its resolver, the per-student overlap and daily-hour limits, and the exports (CSV escaping, ICS, report empty states) — 123 checks in total.
 
 ## Project Structure
 
