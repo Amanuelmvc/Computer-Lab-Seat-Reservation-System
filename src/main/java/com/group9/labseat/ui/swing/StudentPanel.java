@@ -10,7 +10,6 @@ import java.awt.Font;
 import java.awt.GridLayout;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.BorderFactory;
@@ -29,13 +28,18 @@ class StudentPanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
 
+    /** The days a student can pick, Monday through Sunday. */
+    private static final String[] DAYS = {"Monday", "Tuesday", "Wednesday",
+            "Thursday", "Friday", "Saturday", "Sunday"};
+
     private final LabSeatGui shell;
     private final transient Student student;
     private final transient ReservationService reservations;
 
     private final JComboBox<Lab> labBox = new JComboBox<>();
     private final SeatMapPanel seatMap;
-    private final JTextField dateField = new JTextField("2026-01-01", 8);
+    private final JComboBox<String> dayBox = new JComboBox<>(DAYS);
+    private final JLabel dayDateHint = new JLabel(" ");
     private final JComboBox<String> startBox = new JComboBox<>();
     private final JComboBox<String> endBox = new JComboBox<>();
     private final DefaultListModel<Booking> myModel = new DefaultListModel<>();
@@ -79,8 +83,9 @@ class StudentPanel extends JPanel {
         left.add(hint);
 
         JPanel slotRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
-        slotRow.add(new JLabel("Date (YYYY-MM-DD):"));
-        slotRow.add(dateField);
+        slotRow.add(new JLabel("Day:"));
+        slotRow.add(dayBox);
+        slotRow.add(dayDateHint);
         slotRow.add(new JLabel("From:"));
         slotRow.add(startBox);
         slotRow.add(new JLabel("To:"));
@@ -92,6 +97,8 @@ class StudentPanel extends JPanel {
         }
         startBox.setSelectedItem("9:00 AM");
         endBox.setSelectedItem("10:00 AM");
+        dayBox.setSelectedIndex(java.time.LocalDate.now().getDayOfWeek().getValue() - 1);
+        dayBox.addActionListener(event -> updateDayHint());
         left.add(slotRow);
 
         JPanel seatButtons = new JPanel(new GridLayout(0, 1, 4, 4));
@@ -179,14 +186,20 @@ class StudentPanel extends JPanel {
                 TimeFormat.parse((String) box.getSelectedItem()) * 60L);
     }
 
-    private boolean readWindow() {
-        try {
-            LocalDate.parse(dateField.getText().trim());
-        } catch (DateTimeParseException exception) {
-            shell.flashError("Use the YYYY-MM-DD format for the date.");
-            return false;
+    /** The real calendar date behind the picked weekday, in the lab's zone. */
+    private LocalDate chosenDate(Lab lab) {
+        return reservations.nextDateForDayOfWeek(lab.getId(),
+                ReservationService.parseDayOfWeek((String) dayBox.getSelectedItem()));
+    }
+
+    /** Shows the concrete date a picked weekday stands for, right in the row. */
+    private void updateDayHint() {
+        Lab lab = seatMap.getLab();
+        if (lab == null) {
+            dayDateHint.setText(" ");
+            return;
         }
-        return true;
+        dayDateHint.setText("= " + chosenDate(lab));
     }
 
     private void bookSeat(int seatNumber, boolean askConfirm) {
@@ -195,17 +208,15 @@ class StudentPanel extends JPanel {
             shell.flashError("Add a lab first (the administrator manages labs).");
             return;
         }
-        if (!readWindow()) {
-            return;
-        }
         try {
-            LocalDate date = LocalDate.parse(dateField.getText().trim());
+            LocalDate date = chosenDate(lab);
             LocalTime start = timeFrom(startBox);
             LocalTime end = timeFrom(endBox);
             if (askConfirm) {
                 int choice = JOptionPane.showConfirmDialog(this,
-                        "Book seat " + seatNumber + " in " + lab.getName() + " on " + date
-                                + " " + startBox.getSelectedItem() + " - "
+                        "Book seat " + seatNumber + " in " + lab.getName() + " on "
+                                + dayBox.getSelectedItem() + " " + date + " "
+                                + startBox.getSelectedItem() + " - "
                                 + endBox.getSelectedItem() + "?",
                         "Confirm booking", JOptionPane.OK_CANCEL_OPTION,
                         JOptionPane.QUESTION_MESSAGE);
@@ -240,11 +251,8 @@ class StudentPanel extends JPanel {
             shell.flashError("Add a lab first (the administrator manages labs).");
             return;
         }
-        if (!readWindow()) {
-            return;
-        }
         try {
-            LocalDate date = LocalDate.parse(dateField.getText().trim());
+            LocalDate date = chosenDate(lab);
             LocalTime start = timeFrom(startBox);
             LocalTime end = timeFrom(endBox);
             int suggested = reservations.findFirstFreeSeatForWindow(lab.getId(),
@@ -352,12 +360,13 @@ class StudentPanel extends JPanel {
         if (booking == null) {
             return;
         }
-        JTextField newDate = new JTextField(dateField.getText(), 10);
+        JComboBox<String> newDay = new JComboBox<>(DAYS);
+        newDay.setSelectedIndex(bookingStartLocal(booking).getDayOfWeek().getValue() - 1);
         JTextField newStart = new JTextField((String) startBox.getSelectedItem(), 8);
         JTextField newEnd = new JTextField((String) endBox.getSelectedItem(), 8);
         JPanel form = new JPanel(new GridLayout(0, 2, 6, 4));
-        form.add(new JLabel("New date (YYYY-MM-DD):"));
-        form.add(newDate);
+        form.add(new JLabel("New day:"));
+        form.add(newDay);
         form.add(new JLabel("New start (e.g. 7:30 PM):"));
         form.add(newStart);
         form.add(new JLabel("New end (e.g. 9:00 PM):"));
@@ -370,7 +379,8 @@ class StudentPanel extends JPanel {
             return;
         }
         try {
-            LocalDate date = LocalDate.parse(newDate.getText().trim());
+            LocalDate date = reservations.nextDateForDayOfWeek(booking.getLabId(),
+                    ReservationService.parseDayOfWeek((String) newDay.getSelectedItem()));
             LocalTime start = LocalTime.ofSecondOfDay(
                     TimeFormat.parse(newStart.getText().trim()) * 60L);
             LocalTime end = LocalTime.ofSecondOfDay(
@@ -389,8 +399,6 @@ class StudentPanel extends JPanel {
             shell.persist();
             refresh();
             shell.flash("Booking updated.");
-        } catch (DateTimeParseException exception) {
-            shell.flashError("Use the YYYY-MM-DD format for the date.");
         } catch (IllegalArgumentException | com.group9.labseat.repo.OverlapConflictException
                 exception) {
             shell.flashError(exception.getMessage());
@@ -476,6 +484,7 @@ class StudentPanel extends JPanel {
         syncing = false;
 
         seatMap.showLab((Lab) labBox.getSelectedItem());
+        updateDayHint();
         myModel.clear();
         List<Booking> mine = new ArrayList<>();
         for (Booking booking : reservations.getBookings()) {
