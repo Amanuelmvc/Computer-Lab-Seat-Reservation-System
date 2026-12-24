@@ -199,7 +199,11 @@ class StudentPanel extends JPanel {
             dayDateHint.setText(" ");
             return;
         }
-        dayDateHint.setText("= " + chosenDate(lab));
+        LocalDate date = chosenDate(lab);
+        LocalDate today = LocalDate.ofInstant(java.time.Instant.now(),
+                java.time.ZoneId.of(lab.getZoneId()));
+        dayDateHint.setText("= " + TimeFormat.friendlyDate(date)
+                + (date.equals(today) ? " (today)" : ""));
     }
 
     private void bookSeat(int seatNumber, boolean askConfirm) {
@@ -365,9 +369,22 @@ class StudentPanel extends JPanel {
         newDay.setSelectedIndex(bookingStartLocal(booking).getDayOfWeek().getValue() - 1);
         JTextField newStart = new JTextField((String) startBox.getSelectedItem(), 8);
         JTextField newEnd = new JTextField((String) endBox.getSelectedItem(), 8);
+        JLabel newDayHint = new JLabel(" ");
+        Runnable updateNewDayHint = () -> {
+            java.time.DayOfWeek picked = ReservationService.parseDayOfWeek(
+                    (String) newDay.getSelectedItem());
+            if (picked != null) {
+                newDayHint.setText("= " + TimeFormat.friendlyDate(
+                        reservations.nextDateForDayOfWeek(booking.getLabId(), picked)));
+            }
+        };
+        updateNewDayHint.run();
+        newDay.addActionListener(event -> updateNewDayHint.run());
         JPanel form = new JPanel(new GridLayout(0, 2, 6, 4));
         form.add(new JLabel("New day:"));
         form.add(newDay);
+        form.add(new JLabel("That date:"));
+        form.add(newDayHint);
         form.add(new JLabel("New start (e.g. 7:30 PM):"));
         form.add(newStart);
         form.add(new JLabel("New end (e.g. 9:00 PM):"));
