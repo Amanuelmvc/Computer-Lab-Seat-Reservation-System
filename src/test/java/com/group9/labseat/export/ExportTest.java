@@ -48,6 +48,8 @@ class ExportTest {
                 local("2026-03-02T09:00"), local("2026-03-02T10:00"));
         String csv = CsvExporter.bookingsCsv(reservations);
         assertTrue(csv.startsWith("booking_id,lab_id,lab_name,seat,student,"));
+        assertTrue(csv.contains("start_weekday"), "the header names the weekday column");
+        assertTrue(csv.contains("\"Monday\""), "each booking carries its weekday");
         assertTrue(csv.contains("RESERVED"));
         assertTrue(csv.contains("stu1"));
         assertTrue(csv.contains("stu2"));

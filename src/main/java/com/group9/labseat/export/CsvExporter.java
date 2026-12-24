@@ -19,8 +19,8 @@ public final class CsvExporter {
 
     public static String bookingsCsv(ReservationService reservations) {
         StringBuilder csv = new StringBuilder();
-        csv.append("booking_id,lab_id,lab_name,seat,student,start_local,end_local,"
-                + "state,created_local,note\n");
+        csv.append("booking_id,lab_id,lab_name,seat,student,start_local,start_weekday,"
+                + "end_local,state,created_local,note\n");
         for (Booking booking : reservations.getBookings()) {
             var lab = reservations.findLab(booking.getLabId());
             ZoneId zone = ZoneId.of(lab == null
@@ -40,6 +40,9 @@ public final class CsvExporter {
                     .append(booking.getSeatNumber()).append(',')
                     .append(cell(booking.getStudentId())).append(',')
                     .append(cell(String.valueOf(start))).append(',')
+                    .append(cell(start.getDayOfWeek().getDisplayName(
+                            java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)))
+                    .append(',')
                     .append(cell(end)).append(',')
                     .append(booking.getState()).append(',')
                     .append(cell(String.valueOf(created))).append(',')
