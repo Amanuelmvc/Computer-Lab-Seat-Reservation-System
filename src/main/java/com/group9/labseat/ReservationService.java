@@ -194,6 +194,10 @@ public class ReservationService {
             return "You already hold the maximum of " + MAX_RESERVATIONS_PER_STUDENT
                     + " reservations.";
         }
+        if (holdsTimedBooking(studentId)) {
+            return "You already have a timed booking. A seat held until cancelled cannot"
+                    + " be combined with timed bookings - cancel that booking first.";
+        }
         if (lab.findSeat(seatNumber).isUnderMaintenance()) {
             return "That seat is under maintenance.";
         }
@@ -1466,20 +1470,42 @@ public class ReservationService {
         }
     }
 
+    /**
+     * One student, one time, one booking: two timed bookings may not overlap,
+     * and a reservation that runs until cancelled covers every later moment,
+     * so it excludes timed bookings in both directions. Several open-ended
+     * holds stay allowed, because the terminal flow hands out up to three.
+     */
     private void checkStudentConflict(Booking candidate, long ignoreId) {
-        if (candidate.getEndMs() == null) {
-            return;
-        }
+        boolean candidateIsHold = candidate.getEndMs() == null;
         for (Booking existing : bookings) {
-            if (existing.getId() == ignoreId || !existing.isActive()
-                    || existing.getEndMs() == null) {
+            if (existing.getId() == ignoreId || !existing.isActive()) {
                 continue;
             }
-            if (existing.getStudentId().equalsIgnoreCase(candidate.getStudentId())
-                    && existing.overlapsInTime(candidate)) {
-                throw new OverlapConflictException("You already have a booking for that time.");
+            if (!existing.getStudentId().equalsIgnoreCase(candidate.getStudentId())) {
+                continue;
+            }
+            if (candidateIsHold && existing.getEndMs() == null) {
+                continue;
+            }
+            if (existing.overlapsInTime(candidate)) {
+                throw new OverlapConflictException(candidateIsHold
+                        ? "You already have a timed booking - cancel it before holding"
+                                + " a seat until cancelled."
+                        : "You already have a booking for that time.");
             }
         }
+    }
+
+    /** True when the student holds at least one active booking with an end time. */
+    private boolean holdsTimedBooking(String studentId) {
+        for (Booking booking : bookings) {
+            if (booking.isActive() && booking.getEndMs() != null
+                    && booking.getStudentId().equalsIgnoreCase(studentId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Booking findActiveBooking(String labId, int seatNumber) {
