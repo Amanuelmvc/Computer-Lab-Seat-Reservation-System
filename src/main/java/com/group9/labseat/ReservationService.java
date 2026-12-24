@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -25,6 +26,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Labs, seats and bookings with their business rules. The booking list is the
@@ -390,6 +392,49 @@ public class ReservationService {
 
     public BookingPolicy policy() {
         return policy;
+    }
+
+    /**
+     * The next calendar date on the given weekday, in the lab's own time zone.
+     * Today counts when its weekday matches, so a picked day always resolves
+     * to a concrete bookable date between today and six days ahead.
+     */
+    public synchronized LocalDate nextDateForDayOfWeek(String labId, DayOfWeek day) {
+        Lab lab = findLab(labId);
+        ZoneId zone = ZoneId.of(lab == null ? ZoneId.systemDefault().getId()
+                : lab.getZoneId());
+        LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
+        int daysAhead = (day.getValue() - today.getDayOfWeek().getValue() + 7) % 7;
+        return today.plusDays(daysAhead);
+    }
+
+    /**
+     * Reads a weekday from free text such as "Monday", "tue" or "SUNDAY"
+     * (case does not matter). Returns null when the text is not a weekday.
+     */
+    public static DayOfWeek parseDayOfWeek(String text) {
+        if (text == null) {
+            return null;
+        }
+        String value = text.trim().toLowerCase(Locale.ROOT);
+        switch (value) {
+            case "monday", "mon", "mo":
+                return DayOfWeek.MONDAY;
+            case "tuesday", "tues", "tue", "tu":
+                return DayOfWeek.TUESDAY;
+            case "wednesday", "weds", "wed", "we":
+                return DayOfWeek.WEDNESDAY;
+            case "thursday", "thurs", "thur", "thu", "th":
+                return DayOfWeek.THURSDAY;
+            case "friday", "fri", "fr":
+                return DayOfWeek.FRIDAY;
+            case "saturday", "sat", "sa":
+                return DayOfWeek.SATURDAY;
+            case "sunday", "sun", "su":
+                return DayOfWeek.SUNDAY;
+            default:
+                return null;
+        }
     }
 
     /** Walk-in booking with an exact duration that starts right now. */
