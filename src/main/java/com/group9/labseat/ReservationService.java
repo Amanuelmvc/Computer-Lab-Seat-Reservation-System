@@ -1413,16 +1413,18 @@ public class ReservationService {
                 Instant.ofEpochMilli(booking.getStartMs()), zone).withNano(0);
         String window;
         if (booking.getEndMs() == null) {
-            window = "from " + TimeFormat.friendlyDateTime(start) + " until cancelled";
+            window = "since " + TimeFormat.friendlyDateTime(start) + ", until cancelled";
         } else {
             LocalDateTime end = LocalDateTime.ofInstant(
                     Instant.ofEpochMilli(booking.getEndMs()), zone).withNano(0);
             window = start.toLocalDate().equals(end.toLocalDate())
-                    ? "from " + start.toLocalDate() + " " + TimeFormat.range(
+                    ? TimeFormat.friendlyDate(start.toLocalDate()) + ", " + TimeFormat.range(
                             start.getHour() * 60 + start.getMinute(),
                             end.getHour() * 60 + end.getMinute())
-                    : "from " + TimeFormat.friendlyDateTime(start) + " to "
-                            + TimeFormat.friendlyDateTime(end);
+                    : "from " + TimeFormat.friendlyDate(start.toLocalDate()) + " "
+                            + TimeFormat.label(start.getHour() * 60 + start.getMinute())
+                            + " to " + TimeFormat.friendlyDate(end.toLocalDate()) + " "
+                            + TimeFormat.label(end.getHour() * 60 + end.getMinute());
         }
         return "seat " + booking.getSeatNumber() + " in " + labName + " (" + booking.getLabId()
                 + "), " + window + " [" + booking.getState() + ", booking " + booking.getId()
