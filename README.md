@@ -58,7 +58,7 @@ These launchers need only a JDK — no downloads of any kind. Tests are built an
 - See live seat status — with privacy: students see *Reserved / Available / Maintenance*, never other students' names or IDs
 - Check in during the grace period, hold a seat once as "running late", check out early to free the remaining time
 - Reschedule atomically, extend only into a free following slot, shorten, or cancel — early and late cancellations are recorded differently
-- Join the waitlist for a lab and window; a freed window is offered with a claim deadline and in-app notification
+- Join the waitlist for a lab and window; a freed window is offered with a claim deadline and in-app notification, and the student claims it from the terminal menu (*Claim a waitlist offer*) which shows the window and the minutes left
 - Report a broken seat: it goes to maintenance, the booking is freed, and a free seat is suggested
 - Export a booking as an RFC 5545 calendar file (.ics)
 
@@ -76,8 +76,9 @@ A daemon thread runs a pass every 30 seconds: it marks no-shows after the check-
 
 ## Invariants
 
-- No overlapping active bookings per seat; no overlapping bounded slots per student; back-to-back (end == next start) is allowed
+- No overlapping active bookings per seat; no overlapping bookings per student — bounded slots may not overlap each other, and a reservation that runs until cancelled covers every later moment so it cannot be combined with timed bookings in either direction; several holds together stay allowed, and back-to-back (end == next start) is allowed
 - Walk-in reservations stay open-ended and keep the original behaviour
+- The six-hours-per-day limit counts every kind of booking: timed bookings, walk-ins with a duration, claimed waitlist offers, and the new window of a reschedule or extension
 - Only active, non-paused student accounts can book (booking pauses after repeated no-shows)
 - Moves and extensions are atomic; a failure reverts; no-op self-moves are rejected
 - A corrupted import leaves zero partial state; at least one active admin always exists
