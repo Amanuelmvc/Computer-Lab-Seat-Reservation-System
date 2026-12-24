@@ -230,7 +230,8 @@ public class ConsoleApp {
         printSeatMap(lab, accounts, false);
         int seatNumber = readInteger("Seat number (1-" + lab.getSeatCount()
                 + ", or 0 for the first free seat): ");
-        LocalDate date = readDate("Date (YYYY-MM-DD): ");
+        LocalDate date = readDate("Date (YYYY-MM-DD or a weekday, e.g. Monday): ",
+                lab.getId());
         LocalTime start = readTime("Start (e.g. 7:30 PM): ");
         LocalTime end = readTime("End (e.g. 10:00 PM): ");
         try {
@@ -303,20 +304,26 @@ public class ConsoleApp {
         try {
             switch (choice) {
                 case "1" -> {
-                    LocalDate date = readDate("New date (YYYY-MM-DD): ");
+                    LocalDate date = readDate(
+                            "New date (YYYY-MM-DD or a weekday, e.g. Monday): ",
+                            booking.getLabId());
                     LocalTime start = readTime("New start (e.g. 7:30 PM): ");
                     LocalTime end = readTime("New end (e.g. 9:00 PM): ");
                     reservations.rescheduleBooking(booking.getId(), student.getId(),
                             date.atTime(start), date.atTime(end));
                 }
                 case "2" -> {
-                    LocalDate date = readDate("New end date (YYYY-MM-DD): ");
+                    LocalDate date = readDate(
+                            "New end date (YYYY-MM-DD or a weekday, e.g. Monday): ",
+                            booking.getLabId());
                     LocalTime end = readTime("New end (e.g. 9:00 PM): ");
                     reservations.extendBooking(booking.getId(), student.getId(),
                             date.atTime(end));
                 }
                 case "3" -> {
-                    LocalDate date = readDate("New end date (YYYY-MM-DD): ");
+                    LocalDate date = readDate(
+                            "New end date (YYYY-MM-DD or a weekday, e.g. Monday): ",
+                            booking.getLabId());
                     LocalTime end = readTime("New end (e.g. 9:00 PM): ");
                     reservations.shortenBooking(booking.getId(), student.getId(),
                             date.atTime(end));
@@ -384,7 +391,8 @@ public class ConsoleApp {
         if (lab == null) {
             return;
         }
-        LocalDate date = readDate("Date (YYYY-MM-DD): ");
+        LocalDate date = readDate("Date (YYYY-MM-DD or a weekday, e.g. Monday): ",
+                lab.getId());
         LocalTime start = readTime("Start (e.g. 7:30 PM): ");
         LocalTime end = readTime("End (e.g. 10:00 PM): ");
         reservations.joinWaitlist(lab.getId(), student.getId(), date.atTime(start),
@@ -433,13 +441,17 @@ public class ConsoleApp {
         return reservations.describeBooking(booking);
     }
 
-    private LocalDate readDate(String prompt) throws IOException {
+    private LocalDate readDate(String prompt, String labId) throws IOException {
         while (true) {
             String value = readLine(prompt);
+            DayOfWeek day = ReservationService.parseDayOfWeek(value);
+            if (day != null) {
+                return reservations.nextDateForDayOfWeek(labId, day);
+            }
             try {
                 return LocalDate.parse(value);
             } catch (DateTimeParseException exception) {
-                System.out.println("Use the YYYY-MM-DD format.");
+                System.out.println("Use YYYY-MM-DD or a weekday name such as Monday.");
             }
         }
     }
@@ -577,9 +589,11 @@ public class ConsoleApp {
             return;
         }
         String reason = readLine("Reason: ");
-        LocalDate startDate = readDate("Closure start date (YYYY-MM-DD): ");
+        LocalDate startDate = readDate("Closure start date (YYYY-MM-DD or a weekday): ",
+                lab.getId());
         LocalTime startTime = readTime("Start (e.g. 7:30 PM): ");
-        LocalDate endDate = readDate("Closure end date (YYYY-MM-DD): ");
+        LocalDate endDate = readDate("Closure end date (YYYY-MM-DD or a weekday): ",
+                lab.getId());
         LocalTime endTime = readTime("End (e.g. 10:00 PM): ");
         ZoneId zone = ZoneId.of(lab.getZoneId());
         reservations.addClosure(lab.getId(), reason,
