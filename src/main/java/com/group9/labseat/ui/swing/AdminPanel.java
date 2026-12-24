@@ -572,8 +572,15 @@ class AdminPanel extends JPanel {
             if (seat.isReserved()) {
                 User owner = accounts().findById(seat.getStudentId());
                 String who = owner == null ? "unknown" : owner.getName();
-                setTabHint("Seat " + seat.getNumber() + " is reserved by " + who + " ("
-                        + seat.getStudentId() + ").");
+                StringBuilder hint = new StringBuilder("Seat " + seat.getNumber()
+                        + " is reserved by " + who + " (" + seat.getStudentId() + ").");
+                reservations.getBookings().stream()
+                        .filter(booking -> booking.isActive()
+                                && booking.holdsSeat(lab.getId(), seat.getNumber()))
+                        .findFirst()
+                        .ifPresent(booking -> hint.append(" Booking: ")
+                                .append(reservations.describeBooking(booking)));
+                setTabHint(hint.toString());
             } else {
                 setTabHint("Seat " + seat.getNumber() + " is free.");
             }
