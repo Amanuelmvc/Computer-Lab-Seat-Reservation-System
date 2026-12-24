@@ -954,8 +954,12 @@ public class ReservationService {
         long until = clock.instant().toEpochMilli() + policy.getClaimMinutes() * 60_000L;
         updateWaitlistEntry(new WaitlistRecord(next.id(), next.labId(), next.studentId(),
                 next.startMs(), next.endMs(), next.joinedMs(), WaitlistRecord.OFFERED, until));
-        notifyUser(next.studentId(), "A seat in " + labId + " became free for your window."
-                + " Claim it within " + policy.getClaimMinutes() + " minutes.");
+        Lab offerLab = findLab(labId);
+        String place = offerLab == null ? labId
+                : offerLab.getName() + " (" + offerLab.getId() + ")";
+        notifyUser(next.studentId(), "A seat in " + place + " became free for your window."
+                + " Claim it within " + policy.getClaimMinutes() + " minutes"
+                + " from the menu (Claim a waitlist offer).");
     }
 
     private int expireWaitlistOffers(Instant now) {
