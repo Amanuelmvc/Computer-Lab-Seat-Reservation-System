@@ -542,6 +542,12 @@ public class ReservationService {
     }
 
     private void requireHoursPerDay(String studentId, Lab lab, Instant start, long minutes) {
+        requireHoursPerDayExcluding(studentId, lab, start, minutes, 0);
+    }
+
+    /** Same as above, but one booking (by id) can be left out of the count. */
+    private void requireHoursPerDayExcluding(String studentId, Lab lab, Instant start,
+            long minutes, long ignoreId) {
         ZonedDateTime dayStart = start.atZone(ZoneId.of(lab.getZoneId())).toLocalDate()
                 .atStartOfDay(ZoneId.of(lab.getZoneId()));
         long dayStartMs = dayStart.toInstant().toEpochMilli();
@@ -551,6 +557,7 @@ public class ReservationService {
             if (!booking.isActive()
                     || !booking.getStudentId().equalsIgnoreCase(studentId)
                     || booking.getEndMs() == null
+                    || booking.getId() == ignoreId
                     || booking.getStartMs() < dayStartMs
                     || booking.getStartMs() >= dayEndMs) {
                 continue;
@@ -575,6 +582,8 @@ public class ReservationService {
             throw new IllegalArgumentException("That is already the booked time - pick another.");
         }
         validateWindow(lab, newStart, newEnd, true);
+        requireHoursPerDayExcluding(studentId, lab, newStart,
+                Duration.between(newStart, newEnd).toMinutes(), booking.getId());
         long oldStart = booking.getStartMs();
         Long oldEnd = booking.getEndMs();
         booking.setTimes(newStart.toEpochMilli(), newEnd.toEpochMilli());
@@ -608,6 +617,10 @@ public class ReservationService {
         if (windowBlocked(lab.getId(), tailStart, newEnd)) {
             throw new IllegalArgumentException("That time is blocked on the schedule.");
         }
+        requireHoursPerDayExcluding(studentId, lab,
+                Instant.ofEpochMilli(booking.getStartMs()),
+                Duration.between(Instant.ofEpochMilli(booking.getStartMs()), newEnd).toMinutes(),
+                booking.getId());
         long oldEnd = booking.getEndMs();
         booking.setEndMs(newEnd.toEpochMilli());
         try {
