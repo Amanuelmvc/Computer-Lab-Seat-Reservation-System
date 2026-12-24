@@ -91,12 +91,15 @@ public final class ReportService {
                     .append(completed + noShows).append(" expected sessions)\n");
         }
         int[] hourCounts = new int[24];
+        int[] dayCounts = new int[7];
         for (Booking booking : bookings) {
             Lab lab = reservations.findLab(booking.getLabId());
             ZoneId zone = ZoneId.of(lab == null ? ZoneId.systemDefault().getId()
                     : lab.getZoneId());
-            hourCounts[java.time.LocalDateTime.ofInstant(
-                    java.time.Instant.ofEpochMilli(booking.getStartMs()), zone).getHour()]++;
+            java.time.LocalDateTime start = java.time.LocalDateTime.ofInstant(
+                    java.time.Instant.ofEpochMilli(booking.getStartMs()), zone);
+            hourCounts[start.getHour()]++;
+            dayCounts[start.getDayOfWeek().getValue() - 1]++;
         }
         text.append("\nBusiest starting hours (lab local time):\n");
         Integer[] hours = new Integer[24];
@@ -114,6 +117,13 @@ public final class ReportService {
         }
         if (bookings.isEmpty()) {
             text.append("No bookings yet.\n");
+        }
+        text.append("\nBookings by weekday (lab local time):\n");
+        String[] dayNames = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                "Saturday", "Sunday"};
+        for (int day = 0; day < 7; day++) {
+            text.append(String.format("%-10s", dayNames[day])).append(dayCounts[day])
+                    .append('\n');
         }
         return text.toString();
     }
