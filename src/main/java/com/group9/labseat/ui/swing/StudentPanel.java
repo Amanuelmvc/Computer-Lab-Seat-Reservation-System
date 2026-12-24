@@ -262,7 +262,8 @@ class StudentPanel extends JPanel {
                 return;
             }
             bookSeat(suggested, true);
-        } catch (IllegalArgumentException exception) {
+        } catch (IllegalArgumentException | com.group9.labseat.repo.OverlapConflictException
+                exception) {
             shell.flashError(exception.getMessage());
         }
     }
